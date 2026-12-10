@@ -26,7 +26,7 @@ url = "2"
 base64 = { workspace = true }
 async-trait = { workspace = true }
 
-dryoc = { version = "0.9", default-features = false }
+dryoc = { version = "2.1", default-features = false }
 keyring = "4.1"
 
 [dev-dependencies]

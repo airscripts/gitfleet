@@ -86,3 +86,28 @@ fn test_different_secrets_produce_different_ciphertexts() {
 
     assert_ne!(encrypted_a, encrypted_b);
 }
+
+// GitHub opens sealed secrets with libsodium, so the format must stay compatible with it.
+// The key pair and ciphertext are throwaway values produced by libsodium 1.0.22.
+#[test]
+fn test_decrypt_secret_sealed_by_libsodium() {
+    let engine = base64::engine::general_purpose::STANDARD;
+
+    let public_key: [u8; 32] = engine
+        .decode("O9iG5RgjXVpSsvTTNsYyYJF6GZfCd/7GYrxZVUwbVFc=")
+        .unwrap()
+        .try_into()
+        .unwrap();
+
+    let secret_key: [u8; 32] = engine
+        .decode("Mn+qEof+aVKydKJBPYINpJ/c9MgTxu7pPeo2vabY9ho=")
+        .unwrap()
+        .try_into()
+        .unwrap();
+
+    let sealed = "9mgNqJjNP1mf8nomWUR2zYYUovQ7cd/IyGsHewCXGlg67Kz4MKJcS3WtPXO66bbUxZeCw6G93ySs4vpTYBw0GAh+3g==";
+
+    let decrypted = decrypt_secret(sealed, &public_key, &secret_key).unwrap();
+
+    assert_eq!(decrypted, "sealed-by-libsodium");
+}
