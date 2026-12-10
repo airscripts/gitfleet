@@ -40,14 +40,14 @@ pnpm test:e2e
 `pnpm verify` runs that sequence. Integration tests and Playwright both expect a
 fresh `dist/` from `pnpm build`.
 
-| Gate         | Tool                                           |
-| ------------ | ---------------------------------------------- |
-| Format       | Prettier (`printWidth` 100)                    |
-| Lint / types | ESLint and `astro check`                       |
-| Unit         | Vitest over `src/`                             |
-| Build        | Astro static output                            |
-| Integration  | Vitest over `tests/` against `dist/index.html` |
-| End-to-end   | Playwright Chromium against `pnpm preview`     |
+| Gate         | Tool                                            |
+| ------------ | ----------------------------------------------- |
+| Format       | Prettier (`printWidth` 100)                     |
+| Lint / types | ESLint and `astro check`                        |
+| Unit         | Vitest over `src/`                              |
+| Build        | Astro static output                             |
+| Integration  | Vitest over `tests/` against the `dist/` output |
+| End-to-end   | Playwright Chromium against `pnpm preview`      |
 
 Automated tests must not call live GitHub or GitLab APIs. The homepage star
 count is filled in the browser after load; unit and Playwright suites mock
@@ -60,6 +60,17 @@ pnpm exec playwright install chromium
 ```
 
 CI installs Chromium with OS dependencies before `pnpm test:e2e`.
+
+## Deployment
+
+The site is served by Cloudflare Pages at <https://gitfleet.airscript.it>. The
+Deploy workflow publishes the `dist/` that CI built and tested: pushes to `main`
+go to production, and each pull request from this repository gets a preview
+address. Response headers live in `public/_headers`.
+
+To deploy a fork, create a Cloudflare Pages project named `gitfleet` and add
+`CLOUDFLARE_API_TOKEN` (Pages edit) and `CLOUDFLARE_ACCOUNT_ID` as repository
+secrets.
 
 ## Structure
 

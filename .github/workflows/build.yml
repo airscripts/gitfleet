@@ -75,3 +75,13 @@ jobs:
 
         env:
           ASTRO_TELEMETRY_DISABLED: "1"
+
+      # The deploy job publishes exactly what was built here.
+      - uses: actions/upload-artifact@v7
+        name: Upload Static Site
+
+        with:
+          name: site
+          path: gitfleet-site/dist
+          retention-days: 7
+          if-no-files-found: error

@@ -35,6 +35,20 @@ jobs:
     needs: build
     uses: ./.github/workflows/test.yml
 
+  # Forks get no secrets, so only branches of this repository publish.
+  deploy:
+    name: Deploy
+    needs: [build, test]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
+
+    # A called workflow cannot raise what its caller grants, and the workflow default is
+    # read-only; the deployment status on each commit needs write.
+    permissions:
+      contents: read
+      deployments: write
+
   security:
     name: Security
     uses: ./.github/workflows/security.yml
