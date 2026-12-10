@@ -65,8 +65,8 @@ CI installs Chromium with OS dependencies before `pnpm test:e2e`.
 
 The site is served by Cloudflare Pages at <https://gitfleet.airscript.it>. The
 Deploy workflow publishes the `dist/` from the Build workflow once the tests
-pass: pushes to `main` go to production, and each pull request from this
-repository gets a preview address. Response headers live in `public/_headers`. Unknown paths get
+pass, on pushes to `main` or a manual run on `main`; pull requests are verified,
+built and tested but not deployed. Response headers live in `public/_headers`. Unknown paths get
 `src/pages/404.astro`; without it Pages would answer them with the homepage.
 
 To deploy a fork, create a Cloudflare Pages project named `gitfleet` and add
