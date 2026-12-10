@@ -106,8 +106,7 @@ fn test_decrypt_secret_sealed_by_libsodium() {
         .try_into()
         .unwrap();
 
-    let sealed =
-        "9mgNqJjNP1mf8nomWUR2zYYUovQ7cd/IyGsHewCXGlg67Kz4MKJcS3WtPXO66bbUxZeCw6G93ySs4vpTYBw0GAh+3g==";
+    let sealed = "9mgNqJjNP1mf8nomWUR2zYYUovQ7cd/IyGsHewCXGlg67Kz4MKJcS3WtPXO66bbUxZeCw6G93ySs4vpTYBw0GAh+3g==";
 
     let decrypted = decrypt_secret(sealed, &public_key, &secret_key).unwrap();
 
