@@ -40,14 +40,14 @@ pnpm test:e2e
 `pnpm verify` runs that sequence. Integration tests and Playwright both expect a
 fresh `dist/` from `pnpm build`.
 
-| Gate         | Tool                                           |
-| ------------ | ---------------------------------------------- |
-| Format       | Prettier (`printWidth` 100)                    |
-| Lint / types | ESLint and `astro check`                       |
-| Unit         | Vitest over `src/`                             |
-| Build        | Astro static output                            |
-| Integration  | Vitest over `tests/` against `dist/index.html` |
-| End-to-end   | Playwright Chromium against `pnpm preview`     |
+| Gate         | Tool                                            |
+| ------------ | ----------------------------------------------- |
+| Format       | Prettier (`printWidth` 100)                     |
+| Lint / types | ESLint and `astro check`                        |
+| Unit         | Vitest over `src/`                              |
+| Build        | Astro static output                             |
+| Integration  | Vitest over `tests/` against the `dist/` output |
+| End-to-end   | Playwright Chromium against `pnpm preview`      |
 
 Automated tests must not call live GitHub or GitLab APIs. The homepage star
 count is filled in the browser after load; unit and Playwright suites mock
@@ -61,6 +61,18 @@ pnpm exec playwright install chromium
 
 CI installs Chromium with OS dependencies before `pnpm test:e2e`.
 
+## Deployment
+
+The site is served by Cloudflare Pages at <https://gitfleet.airscript.it>. The
+Deploy workflow publishes the `dist/` from the Build workflow once the tests
+pass, on pushes to `main` or a manual run on `main`; pull requests are verified,
+built and tested but not deployed. Response headers live in `public/_headers`. Unknown paths get
+`src/pages/404.astro`; without it Pages would answer them with the homepage.
+
+To deploy a fork, create a Cloudflare Pages project named `gitfleet` and add
+`CLOUDFLARE_API_TOKEN` (a token with the account's Cloudflare Pages Edit
+permission) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
+
 ## Structure
 
 - `src/layouts/` — document shell, metadata, and font loading.
@@ -70,7 +82,8 @@ CI installs Chromium with OS dependencies before `pnpm test:e2e`.
   GitHub star count.
 - `src/styles/` — visual tokens. Fleet and signal cyan values are locked by
   `src/styles/global.test.ts`.
-- `tests/` — build-output integration assertions.
+- `tests/` — build-output integration assertions for the homepage, the
+  not-found page, and the Pages headers.
 - `e2e/` — Playwright coverage for keyboard navigation, theme toggle, and
   mocked star counts.
 - `public/` — site-served copies of the logo, favicon, and cover.

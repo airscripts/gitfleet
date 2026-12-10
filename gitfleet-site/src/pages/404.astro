@@ -1,0 +1,52 @@
+---
+import SiteFooter from "@/components/SiteFooter.astro";
+import SiteHeader from "@/components/SiteHeader.astro";
+import BaseLayout from "@/layouts/BaseLayout.astro";
+
+const description = "This page is not part of the Gitfleet site.";
+---
+
+<BaseLayout title="Page Not Found | Gitfleet" description={description}>
+  <div class="site-shell min-h-dvh overflow-x-hidden bg-canvas text-ink">
+    <div class="site-atmosphere" aria-hidden="true">
+      <div class="site-atmosphere-glow"></div>
+      <div class="site-atmosphere-grid"></div>
+      <div class="site-atmosphere-radar"></div>
+      <div class="site-atmosphere-noise"></div>
+    </div>
+
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    <div class="site-frame">
+      <SiteHeader />
+
+      <main id="main-content" class="site-stage" tabindex="-1">
+        <section
+          class="site-reveal flex max-w-3xl flex-col justify-center"
+          aria-labelledby="site-heading"
+        >
+          <p class="site-kicker">
+            <span class="site-kicker-pulse" aria-hidden="true"></span>
+            Error 404
+          </p>
+
+          <h1 id="site-heading" class="mt-6 text-4xl font-bold tracking-tight">Page Not Found</h1>
+
+          <p class="hero-copy">
+            This address is off the fleet's charts. Head back to the homepage.
+          </p>
+
+          <div class="hero-actions">
+            <a class="site-button site-button-primary" href="/">Back To Home</a>
+          </div>
+        </section>
+      </main>
+
+      <SiteFooter />
+    </div>
+  </div>
+
+  <script>
+    import "@/scripts/homepage";
+  </script>
+</BaseLayout>
