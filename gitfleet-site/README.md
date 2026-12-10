@@ -66,7 +66,8 @@ CI installs Chromium with OS dependencies before `pnpm test:e2e`.
 The site is served by Cloudflare Pages at <https://gitfleet.airscript.it>. The
 Deploy workflow publishes the `dist/` from the Build workflow once the tests
 pass: pushes to `main` go to production, and each pull request from this
-repository gets a preview address. Response headers live in `public/_headers`.
+repository gets a preview address. Response headers live in `public/_headers`. Unknown paths get
+`src/pages/404.astro`; without it Pages would answer them with the homepage.
 
 To deploy a fork, create a Cloudflare Pages project named `gitfleet` and add
 `CLOUDFLARE_API_TOKEN` (a token with the account's Cloudflare Pages Edit
@@ -81,7 +82,8 @@ permission) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
   GitHub star count.
 - `src/styles/` — visual tokens. Fleet and signal cyan values are locked by
   `src/styles/global.test.ts`.
-- `tests/` — build-output integration assertions.
+- `tests/` — build-output integration assertions for the homepage, the
+  not-found page, and the Pages headers.
 - `e2e/` — Playwright coverage for keyboard navigation, theme toggle, and
   mocked star counts.
 - `public/` — site-served copies of the logo, favicon, and cover.
