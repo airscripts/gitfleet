@@ -5,5 +5,13 @@
 
   "prConcurrentLimit": 5,
   "prHourlyLimit": 5,
-  "rebaseWhen": "behind-base-branch"
+  "rebaseWhen": "behind-base-branch",
+
+  "packageRules": [
+    {
+      "description": "astro check does not run on TypeScript 7 yet",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    }
+  ]
 }
