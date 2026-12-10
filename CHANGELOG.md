@@ -5,6 +5,11 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+### Security
+
+- Updated dependencies to clear known security advisories in TLS, QUIC, JSON
+  parsing, URL handling, and the library that seals repository secrets.
+
 ## [0.2.0] - 2026-09-13
 
 ### Added
