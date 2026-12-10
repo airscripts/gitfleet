@@ -64,13 +64,13 @@ CI installs Chromium with OS dependencies before `pnpm test:e2e`.
 ## Deployment
 
 The site is served by Cloudflare Pages at <https://gitfleet.airscript.it>. The
-Deploy workflow publishes the `dist/` that CI built and tested: pushes to `main`
-go to production, and each pull request from this repository gets a preview
-address. Response headers live in `public/_headers`.
+Deploy workflow publishes the `dist/` from the Build workflow once the tests
+pass: pushes to `main` go to production, and each pull request from this
+repository gets a preview address. Response headers live in `public/_headers`.
 
 To deploy a fork, create a Cloudflare Pages project named `gitfleet` and add
-`CLOUDFLARE_API_TOKEN` (Pages edit) and `CLOUDFLARE_ACCOUNT_ID` as repository
-secrets.
+`CLOUDFLARE_API_TOKEN` (a token with the account's Cloudflare Pages Edit
+permission) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
 
 ## Structure
 
