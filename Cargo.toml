@@ -17,7 +17,7 @@ authors = ["airscripts"]
 gitfleet-core = { path = "gitfleet-core" }
 gitfleet-providers = { path = "gitfleet-providers" }
 async-trait = "0.1"
-base64 = "0.22"
+base64 = "0.23"
 insta = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
