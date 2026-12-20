@@ -57,7 +57,7 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
 
-      - uses: dtolnay/rust-toolchain@1.89
+      - uses: dtolnay/rust-toolchain@1.120
         name: Install MSRV Toolchain
 
       - uses: Swatinem/rust-cache@v2
