@@ -742,6 +742,17 @@ async fn a_raw_change_may_answer_without_content() {
 
     assert_eq!(merged.await.unwrap()["status"], "done");
 
+    // Nothing was changed by reading, so an answer without content says nothing.
+    for (path, status) in [("empty", 200), ("nothing", 204)] {
+        let endpoint = format!("/api/v1/{path}");
+
+        answer(&server, "GET", &endpoint, ResponseTemplate::new(status)).await;
+
+        let read = raw.raw_get(&format!("/{path}")).await;
+
+        assert!(read.is_err(), "{path}: {read:?}");
+    }
+
     for endpoint in ["/../../admin", "/..\\..\\..\\admin"] {
         let escape = raw.raw_get(endpoint).await.unwrap_err();
 
