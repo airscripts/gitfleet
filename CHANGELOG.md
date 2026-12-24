@@ -64,6 +64,10 @@ Semantic Versioning.
 
 ### Security
 
+- `config set` and `config get` hide the value of every key whose name says that it holds a
+  secret, such as `github_token`, `api-key`, and `passphrase`. They showed some of them.
+- The error for an invalid credentials file names the line instead of quoting it, because the
+  line can hold a token.
 - `gitfleet git-credential` compares the scheme that Git asks for, so an
   unencrypted remote no longer receives the token of an HTTPS server.
 - Updated dependencies to clear known security advisories in TLS, QUIC, JSON

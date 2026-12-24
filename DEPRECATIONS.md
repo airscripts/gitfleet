@@ -36,10 +36,19 @@ the pull request that raises the version, together with its row.
 | The value of a secret key of `config set` as an argument | Leave it out to type it, or use `--stdin` | 0.3.0 | 0.5.0 |
 
 Other users of a machine can see arguments, and shells remember them. A key of `config set`
-is a secret one when its name says so, such as `token`, `api_key`, or `password`.
+is a secret one when its name says so, such as `token`, `api-key`, or `passphrase`. In doubt,
+Gitfleet treats it as one.
 
 These take their value as an argument and stay as they are:
 
 - **`variable set`**: variables are for values that are no secret, and `variable list` shows them.
   For one that you want to keep out of the arguments, leave the value out or use `--stdin`.
 - **`identity ssh-key add` and `identity gpg-key add`**: they take public keys.
+
+Two more arguments can hold a secret, and Gitfleet cannot tell:
+
+- **`--body` of `api`**: use the command for the job where there is one, such as `secret set` or
+  `webhook create --secret-stdin`. A raw request has no other way to pass its body yet.
+- **What an alias stands for**: it is stored as plain text, and `alias list` shows it. Leave the
+  secret out of it, as in `gitfleet alias set deploy-key "secret set DEPLOY_KEY"`, which then
+  asks for the value.

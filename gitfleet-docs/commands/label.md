@@ -39,7 +39,8 @@ A template can start as a copy of the labels that a repository has. This needs `
 cat > to-template.jq <<'EOF'
 "version = 1", "name = \"team\"",
 (.[] | "", "[[labels]]", "name = \(.name | tojson)", "color = \(.color | tojson)",
-  "description = \(.description | tojson)")
+  "description = \(.description // "" | tojson)",
+  (select(.rename_from | length > 0) | "rename_from = \(.rename_from | tojson)"))
 EOF
 
 gitfleet label list --repo owner/repository --json | jq -r -f to-template.jq > labels.toml
@@ -50,6 +51,8 @@ To start from a built-in template instead, read its labels:
 ```bash
 gitfleet label template show github --json | jq '.labels' | jq -r -f to-template.jq > labels.toml
 ```
+
+A template needs at least one label, so `sync` refuses the copy of a repository without any.
 
 Then edit `labels.toml`. To rename a label, change its `name` and put the old one in
 `rename_from`, so that issues and changes keep it. For a clean slate, `--replace` also deletes

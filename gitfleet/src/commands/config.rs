@@ -87,24 +87,139 @@ fn new_value(
     gitfleet_core::prompt::hidden_value(value, from_input, &question, app.renderer().mode())
 }
 
+/// Whether the name of a key says that it holds a secret. In doubt it does, because a value that
+/// is hidden for nothing does less harm than a secret that is shown.
 fn is_sensitive_key(key: &str) -> bool {
-    let key = key.to_ascii_lowercase();
+    words(key).iter().any(|word| is_sensitive_word(word))
+}
 
-    key == "token"
-        || key.contains("api_key")
-        || key.contains("access_key")
-        || key.contains("private_key")
-        || key.contains("bearer")
-        || key.contains("auth")
-        || key.contains("password")
-        || key.contains("secret")
-        || key.contains("credential")
+fn is_sensitive_word(word: &str) -> bool {
+    const ANYWHERE: [&str; 6] = [
+        "token",
+        "secret",
+        "password",
+        "passphrase",
+        "credential",
+        "bearer",
+    ];
+    const AT_THE_END: [&str; 7] = ["key", "keys", "pass", "passwd", "pwd", "cred", "creds"];
+    const ALONE: [&str; 6] = ["jwt", "otp", "totp", "pat", "cookie", "cookies"];
+
+    // Authorization is about access, an author and an authority are not.
+    let is_about_access = word.contains("auth")
+        && (!word.contains("author") || word.contains("authoriz") || word.contains("authoris"));
+
+    is_about_access
+        || ANYWHERE.iter().any(|part| word.contains(part))
+        || AT_THE_END.iter().any(|part| word.ends_with(part))
+        || ALONE.contains(&word)
+}
+
+/// The words of a key in lowercase, so `apiKey`, `API-Key2`, and `api_key` are all `api` and `key`.
+fn words(key: &str) -> Vec<String> {
+    let letters: Vec<char> = key.chars().collect();
+    let mut words = vec![String::new()];
+
+    for (index, letter) in letters.iter().enumerate() {
+        if !letter.is_alphabetic() {
+            words.push(String::new());
+            continue;
+        }
+
+        let follows_lowercase = index > 0 && letters[index - 1].is_lowercase();
+        let precedes_lowercase = letters
+            .get(index + 1)
+            .is_some_and(|next| next.is_lowercase());
+
+        if letter.is_uppercase() && (follows_lowercase || precedes_lowercase) {
+            words.push(String::new());
+        }
+
+        if let Some(word) = words.last_mut() {
+            word.extend(letter.to_lowercase());
+        }
+    }
+
+    words
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::test_helpers;
     use super::*;
+
+    #[test]
+    fn keys_are_sensitive_when_their_name_says_so() {
+        for key in [
+            "token",
+            "TOKEN",
+            "tokens",
+            "github_token",
+            "githubToken",
+            "GitHubToken",
+            "githubtoken",
+            "access_token",
+            "accesstoken",
+            "token2",
+            "my.token",
+            "api_key",
+            "api-key",
+            "apikey",
+            "apiKey",
+            "APIKey",
+            "APIKEY",
+            "api key",
+            "access_key",
+            "private_key",
+            "ssh-key",
+            "signingkey",
+            "passphrase",
+            "password",
+            "dbpassword",
+            "db_pass",
+            "SSHPass",
+            "pwd",
+            "passwd",
+            "secret",
+            "clientsecret",
+            "credentials",
+            "creds",
+            "bearer",
+            "auth",
+            "oauth2",
+            "auth0",
+            "authtoken",
+            "authheader",
+            "Authorization",
+            "authentication",
+            "jwt",
+            "pat",
+            "otp",
+            "cookie",
+        ] {
+            assert!(is_sensitive_key(key), "{key}");
+        }
+
+        for key in [
+            "host",
+            "provider",
+            "default_org",
+            "default_author",
+            "defaultAuthor",
+            "author",
+            "authority",
+            "coauthors",
+            "theme",
+            "editor",
+            "path",
+            "pattern",
+            "keyboard",
+            "passport",
+            "branch",
+        ] {
+            assert!(!is_sensitive_key(key), "{key}");
+        }
+    }
 
     fn setup_test_env() -> (tempfile::TempDir, Option<String>) {
         let dir = tempfile::tempdir().unwrap();

@@ -90,8 +90,8 @@ fn read_credentials_unlocked() -> Result<CredentialsFile, ConfigError> {
     let content = std::fs::read_to_string(&path)
         .map_err(|e| ConfigError::new(format!("Invalid credentials file: {e}")))?;
 
-    let mut creds: CredentialsFile = toml::from_str(&content)
-        .map_err(|e| ConfigError::new(format!("Invalid credentials file: {e}")))?;
+    let mut creds: CredentialsFile =
+        toml::from_str(&content).map_err(|error| invalid_credentials(&content, &error))?;
 
     if !uses_file_credential_store() {
         for (name, profile) in &mut creds.profiles {
@@ -677,6 +677,15 @@ pub fn unset(key: &str) -> Result<(), ConfigError> {
 
         Ok(())
     })
+}
+
+/// Names the line only, because the text of the error quotes it, and it can hold a token.
+fn invalid_credentials(content: &str, error: &toml::de::Error) -> ConfigError {
+    let start = error.span().map_or(0, |span| span.start);
+    let before = content.as_bytes().iter().take(start);
+    let line = before.filter(|byte| **byte == b'\n').count() + 1;
+
+    ConfigError::new(format!("Invalid credentials file, look at line {line}."))
 }
 
 fn get_repo_local_profile() -> Option<String> {
