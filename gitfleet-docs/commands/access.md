@@ -34,7 +34,8 @@ membership directly with `access org` or team-level visibility with
 
 ## Provider Support
 
-GitHub and GitLab both expose access capabilities. Exact permission names and
+All providers support access operations. On Forgejo and Gitea, people join an
+organization through its teams, so `access org invite` is unsupported there. Exact permission names and
 organization or group semantics remain provider-specific.
 
 ## Safety Notes

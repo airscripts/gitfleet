@@ -25,7 +25,7 @@ provider UI, repository template flow, or a normal Git change.
 
 ## Provider Support
 
-GitHub and GitLab both expose license support.
+All providers support licenses. Forgejo and Gitea want the exact key, such as `MIT`.
 
 ## Safety Notes
 

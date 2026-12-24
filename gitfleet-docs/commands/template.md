@@ -25,7 +25,7 @@ the same way.
 
 ## Provider Support
 
-GitHub and GitLab both expose template support.
+All providers support issue templates.
 
 ## Safety Notes
 

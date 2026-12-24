@@ -26,7 +26,7 @@ on it.
 
 ## Provider Support
 
-GitHub and GitLab both expose runner support.
+All providers support runners.
 
 ## Safety Notes
 

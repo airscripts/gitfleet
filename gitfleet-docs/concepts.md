@@ -27,11 +27,11 @@ feature.
 
 Examples:
 
-- GitLab supports `wiki`; GitHub reports wiki operations as unsupported.
+- GitLab, Forgejo, and Gitea support `wiki`; GitHub reports wiki operations as unsupported.
 - GitHub supports `dev` for Codespaces; GitLab reports that capability as
   unsupported.
-- GitLab supports protected tags through `policy tag-protection`; GitHub users
-  should use `govern` rulesets where appropriate.
+- GitLab, Forgejo, and Gitea support protected tags through `policy tag-protection`;
+  GitHub users should use `govern` rulesets where appropriate.
 - Gitea 29 supports code search; Forgejo reports it as unsupported.
 
 This matters for automation. A script can select a profile, run a command, and

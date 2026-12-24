@@ -57,8 +57,9 @@ operation. Confirm provider support with `gitfleet auth status` and see
 [Providers](./providers.md).
 
 Common examples are GitHub wiki operations, GitLab discussions, GitLab
-repository secrets, GitHub protected-tag operations, and Forgejo code search. Those are provider
-capability differences, not local installation problems.
+repository secrets, GitHub protected-tag operations, Forgejo code search, and
+deployments on Forgejo and Gitea. Those are provider capability differences, not local
+installation problems.
 
 ## Authentication Fails
 

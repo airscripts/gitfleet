@@ -13,7 +13,12 @@ Semantic Versioning.
   their default hosts and any other server through `--host`, including a port, a
   path, and plain HTTP when it is written out. They support repositories, labels,
   search, code, browsing, identity, raw API requests, changes, reviews, issues,
-  milestones, and releases.
+  milestones, releases, pipelines, runners, secrets, variables, webhooks, teams,
+  protected branches and tags, wikis, packages, notifications, issue templates, and
+  licenses.
+- `secret set` and `variable set` ask for the value, or read it from standard input, when
+  it is left out, and `webhook create --secret-stdin` does the same for its secret. That
+  keeps secrets out of the arguments, which other users of a machine can see.
 
 ### Changed
 

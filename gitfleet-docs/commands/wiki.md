@@ -15,7 +15,7 @@ Use `wiki` to list, view, create, edit, or delete wiki pages.
 
 ## Before You Run
 
-Use a GitLab profile and repository path. Choose stable page slugs and keep
+Use a GitLab, Forgejo, or Gitea profile and repository path. Choose stable page slugs and keep
 local source-of-truth expectations clear; wiki edits change provider-hosted
 documentation directly.
 
@@ -23,13 +23,13 @@ documentation directly.
 
 - `gitfleet wiki list --repo group/project`
 - `gitfleet wiki view home --repo group/project`
-- `gitfleet wiki create usage --repo group/project --content "Usage notes"`
+- `gitfleet wiki create --title usage --repo group/project --content "Usage notes"`
 - `gitfleet wiki edit usage --repo group/project --content "Updated usage notes"`
 - `gitfleet wiki delete usage --repo group/project --yes`
 
 ## Provider Support
 
-GitLab supports wiki operations. GitHub reports wiki operations as unsupported
+GitLab, Forgejo, and Gitea support wiki operations. GitHub reports wiki operations as unsupported
 instead of emulating them through Git.
 
 ## Safety Notes
