@@ -64,6 +64,8 @@ but it can create many local folders and consume bandwidth. Use `--dry-run`
 before cloning a large owner. Existing local directories are skipped rather than
 overwritten or pulled.
 
+All commands that change or clone a repository have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for repository inventory, migration scripts, and bulk clone

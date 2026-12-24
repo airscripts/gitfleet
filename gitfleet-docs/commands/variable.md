@@ -37,6 +37,8 @@ values.
 Setting and deleting variables mutates automation configuration. Delete requires
 confirmation or `--yes`.
 
+Setting and deleting a variable have a preview with `--dry-run`, which never shows the value.
+
 ## JSON/Automation Notes
 
 Use `--json` for configuration audits.

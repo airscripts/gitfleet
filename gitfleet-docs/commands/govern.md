@@ -34,6 +34,8 @@ unsupported.
 Creating and deleting rulesets changes repository policy. Deleting requires
 confirmation or `--yes`.
 
+Creating and deleting a ruleset have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for governance reports and policy checks.

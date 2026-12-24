@@ -44,6 +44,8 @@ covers already, shows that rule, and returns `"changed": false` in JSON.
 Removing protection can expose branches or tags. Delete operations require
 confirmation or `--yes`.
 
+Setting and deleting a rule have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for policy inventory and drift detection.

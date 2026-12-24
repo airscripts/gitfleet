@@ -36,6 +36,8 @@ All providers support release operations.
 Creating and deleting releases mutates provider state. Delete operations require
 confirmation or `--yes`.
 
+Creating and deleting a release have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for release automation and changelog tooling.

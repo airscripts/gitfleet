@@ -35,6 +35,9 @@ Semantic Versioning.
 
 ### Fixed
 
+- `--dry-run` no longer lets a command make its change. Commands such as `issue create`,
+  `secret set`, and `repo rename` ignored it, and now show what they would do. `auth login`
+  and `change merge` stop with exit code 3, because a preview of them would be a guess.
 - `secret set` and `webhook create` refuse an empty secret.
 - Raw API requests refuse a path with backslashes, which could leave the API of the
   provider.

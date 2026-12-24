@@ -33,6 +33,8 @@ All providers support runners.
 Removing a runner can stop jobs from executing. It requires confirmation or
 `--yes`.
 
+`runner remove` has a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for runner inventory and cleanup jobs.

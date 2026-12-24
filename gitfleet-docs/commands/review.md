@@ -39,6 +39,8 @@ they cannot be deleted.
 Creating comments or reactions mutates collaboration state. Deleting reactions
 requires confirmation or `--yes`.
 
+Creating a comment, and creating or deleting a reaction, have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for bots, review reports, and migration scripts.
