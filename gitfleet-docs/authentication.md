@@ -121,6 +121,8 @@ Forgejo and Gitea create tokens under Settings, Applications. Each permission is
 | `repo create`, `repo edit`, `repo delete`, `repo fork create` | `write:user`, `write:repository` |
 | The same for an organization | `write:organization` in addition |
 | `label` | `write:issue`, `read:repository` |
+| `issue`, milestones, comments, and reactions | `write:issue`, `read:repository` |
+| `change`, `release` | `write:repository`, and `read:issue` to view |
 | `search issues` | `read:issue`, `read:repository` |
 | `repo star`, `identity` | `write:user` |
 

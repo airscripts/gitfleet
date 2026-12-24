@@ -30,7 +30,8 @@ base is omitted Gitfleet defaults to `main`. Merge methods are limited to
 
 ## Provider Support
 
-GitHub and GitLab both support change operations.
+All providers support change operations. On Forgejo and Gitea, `--draft` puts `WIP:`
+before the title, because that is what makes a draft there.
 
 ## Safety Notes
 

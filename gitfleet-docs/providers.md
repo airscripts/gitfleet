@@ -27,7 +27,7 @@ Forgejo and Gitea servers have an address of their own. See
 | Repositories, labels, identity, browse, raw API | Yes | Yes | Yes | Yes |
 | Repository and issue search, file contents | Yes | Yes | Yes | Yes |
 | Code search | Yes | Yes | No | Gitea 29 or newer |
-| Changes, reviews, issues, milestones, releases | Yes | Yes | Not yet | Not yet |
+| Changes, reviews, issues, milestones, releases | Yes | Yes | Yes | Yes |
 | Pipelines, webhooks, access, notifications | Yes | Yes | Not yet | Not yet |
 | Templates, environments, runners, variables | Yes | Yes | Not yet | Not yet |
 | Deployments, licenses, snippets | Yes | Yes | Not yet | Not yet |
@@ -78,6 +78,15 @@ Code search needs Gitea 29 or newer. Older servers answer that it was not found.
   its owner, so Gitfleet refuses to set it.
 - `pushed_at` is empty in repository output, because these servers only record
   the last change of any kind.
+- A draft change is one whose title starts with `WIP:`, and Gitfleet adds that for
+  `--draft`. A server can use other words, and then the change is not a draft.
+- Reactions have no ID, so they are listed with `0` and cannot be deleted.
+- The number of a milestone is its ID, which counts for the whole server.
+- `release delete` looks for the tag first, and takes a number as an ID when there
+  is no such tag.
+- Issues show up in `issue list` without pull requests. `search issues` uses an
+  index that the server fills in the background, so a new issue can be missing for a
+  moment.
 - Labels can differ only in case. Gitfleet prefers the exact name.
 - When a repository was renamed, commands that read follow its old name.
   Commands that change something ask for the new one.
