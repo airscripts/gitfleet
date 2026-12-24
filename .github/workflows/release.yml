@@ -29,7 +29,7 @@ jobs:
 
   test:
     name: Test
-    needs: verify
+    needs: [prepare, verify]
     uses: ./.github/workflows/test.yml
 
     with:
