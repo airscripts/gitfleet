@@ -63,6 +63,46 @@ pub fn prompt_password(message: &str) -> Result<String, GitfleetError> {
         .map_err(|e| GitfleetError::new(format!("Prompt failed: {e}")))
 }
 
+/// Returns `value`, or reads it from standard input, or asks for it without showing it. That keeps
+/// it out of the arguments, which other users of the machine can see and shells remember.
+pub fn hidden_value(
+    value: Option<String>,
+    message: &str,
+    mode: OutputMode,
+) -> Result<String, GitfleetError> {
+    use std::io::{IsTerminal, Read};
+
+    if let Some(value) = value {
+        return Ok(value);
+    }
+
+    if std::io::stdin().is_terminal() {
+        guard_non_interactive(&format!("{message} (pass it through standard input)"), mode)?;
+
+        return prompt_password(message);
+    }
+
+    let mut input = String::new();
+
+    std::io::stdin()
+        .read_to_string(&mut input)
+        .map_err(|error| GitfleetError::new(format!("Failed to read standard input: {error}")))?;
+
+    value_from_input(&input).ok_or_else(|| {
+        GitfleetError::new(format!(
+            "{message} (pass it as an argument or through standard input)"
+        ))
+    })
+}
+
+/// Tools such as `echo` end their output with a line break that is not part of the value.
+fn value_from_input(input: &str) -> Option<String> {
+    let value = input.strip_suffix('\n').unwrap_or(input);
+    let value = value.strip_suffix('\r').unwrap_or(value);
+
+    (!value.is_empty()).then(|| value.to_string())
+}
+
 pub fn prompt_text_with_placeholder(
     message: &str,
     placeholder: &str,
@@ -236,5 +276,22 @@ mod tests {
 
         // SAFETY: This test serializes process-environment mutation with `serial_test`.
         unsafe { std::env::remove_var("GITFLEET_CI") };
+    }
+
+    #[test]
+    fn a_value_from_input_loses_one_line_break() {
+        assert_eq!(value_from_input("secret\n").as_deref(), Some("secret"));
+        assert_eq!(value_from_input("secret\r\n").as_deref(), Some("secret"));
+        assert_eq!(value_from_input("a\nb\n\n").as_deref(), Some("a\nb\n"));
+        assert_eq!(value_from_input(" secret ").as_deref(), Some(" secret "));
+        assert_eq!(value_from_input("\n"), None);
+        assert_eq!(value_from_input(""), None);
+    }
+
+    #[test]
+    fn a_value_from_the_arguments_is_taken_as_it_is() {
+        let value = hidden_value(Some("secret\n".into()), "Value?", OutputMode::Json).unwrap();
+
+        assert_eq!(value, "secret\n");
     }
 }

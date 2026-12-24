@@ -15,7 +15,8 @@ pub enum VariableCommand {
     #[command(about = "Set a variable.")]
     Set {
         name: String,
-        value: String,
+        #[arg(help = "Value of the variable. Leave it out to type it or to pipe it in.")]
+        value: Option<String>,
         #[arg(long)]
         repo: Option<String>,
     },
@@ -45,6 +46,13 @@ pub async fn run(cmd: VariableCommand, app: &App) -> Result<(), GitfleetError> {
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             let (owner, repo_name) = crate::repo_util::split_repo(&repo_str)?;
+
+            let value = gitfleet_core::prompt::hidden_value(
+                value,
+                &format!("Value of variable '{name}'?"),
+                app.renderer().mode(),
+            )?;
+
             service::variables::set(p, app.renderer(), owner, repo_name, &name, &value).await
         }
 
@@ -151,7 +159,7 @@ mod tests {
         run(
             VariableCommand::Set {
                 name: "ENV".into(),
-                value: "prod".into(),
+                value: Some("prod".into()),
                 repo: Some("org/repo".into()),
             },
             &app,
@@ -167,7 +175,7 @@ mod tests {
         let result = run(
             VariableCommand::Set {
                 name: "ENV".into(),
-                value: "prod".into(),
+                value: Some("prod".into()),
                 repo: Some("org/repo".into()),
             },
             &app,
