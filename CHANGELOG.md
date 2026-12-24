@@ -16,9 +16,9 @@ Semantic Versioning.
   milestones, releases, pipelines, runners, secrets, variables, webhooks, teams,
   protected branches and tags, wikis, packages, notifications, issue templates, and
   licenses.
-- `secret set` and `variable set` ask for the value, or read it from standard input, when
-  it is left out, and `webhook create --secret-stdin` does the same for its secret. That
-  keeps secrets out of the arguments, which other users of a machine can see.
+- `secret set` and `variable set` ask for the value at a terminal when it is left out, and
+  `--stdin` reads it from standard input. `webhook create --secret-stdin` does both for its
+  secret. That keeps secrets out of the arguments, which other users of a machine can see.
 
 ### Changed
 
@@ -35,6 +35,7 @@ Semantic Versioning.
 
 ### Fixed
 
+- `secret set` and `webhook create` refuse an empty secret.
 - Raw API requests refuse a path with backslashes, which could leave the API of the
   provider.
 - The repository of an SSH remote with a port, such as

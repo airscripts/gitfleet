@@ -34,7 +34,8 @@ All providers support repository policies. GitLab, Forgejo, and Gitea support pr
 tags through `policy tag-protection`; GitHub reports protected tags as
 unsupported and should use [govern](./govern.md) rulesets where appropriate.
 
-On Forgejo and Gitea, `branch-protection set` leaves a rule that exists unchanged, and
+On Forgejo and Gitea, `branch-protection set` leaves a branch alone that a rule
+covers already, shows that rule, and returns `"changed": false` in JSON.
 `tag-protection create` lets only you create such tags. See
 [Providers](../providers.md#what-forgejo-and-gitea-share).
 

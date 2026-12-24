@@ -17,9 +17,9 @@ secret submission.
 ## Before You Run
 
 Use a profile with permission to manage repository automation secrets. Leave the
-value out of `secret set`: Gitfleet then asks for it without showing it, or reads it
-from standard input and drops one line break at its end. A value in the arguments
-also works, but other users of the machine can see it and shells remember it. Prefer
+value out of `secret set`: at a terminal, Gitfleet then asks for it without showing it.
+In a script, `--stdin` reads it from standard input and drops one line break at its end.
+An empty value is refused. A value in the arguments also works, but other users of the machine can see it and shells remember it. Prefer
 short-lived tokens and rotate values after testing.
 
 ## Common Commands
@@ -27,7 +27,7 @@ short-lived tokens and rotate values after testing.
 - `gitfleet secret list --repo owner/repository`
 - `gitfleet secret public-key --repo owner/repository`
 - `gitfleet secret set API_TOKEN --repo owner/repository`
-- `gitfleet secret set API_TOKEN --repo owner/repository < token.txt`
+- `gitfleet secret set API_TOKEN --stdin --repo owner/repository < token.txt`
 - `gitfleet secret delete API_TOKEN --repo owner/repository --yes`
 
 ## Provider Support
