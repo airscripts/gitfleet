@@ -1,6 +1,6 @@
 # Roadmap
 
-Gitfleet 0.2.0 ships the provider-neutral GitHub and GitLab command surface,
+Gitfleet 0.2.1 ships the provider-neutral GitHub and GitLab command surface,
 user documentation, the marketing homepage, bulk repository cloning, and
 declarative label workflows. Candidate 0.3.0 work includes pipelines, packages,
 wikis, webhooks, notifications, and access on Forgejo and Gitea, broader
