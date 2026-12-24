@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
+use_isolated_config_home
 
 CONFIG_KEY="gitfleet_test_$GITFLEET_PLAYBOOK_RESOURCE_SUFFIX"
 CONFIG_SET=false

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
+use_isolated_config_home
 
 setup() { :; }
 ALIAS_NAME="gitfleet-test-$GITFLEET_PLAYBOOK_RESOURCE_SUFFIX"
