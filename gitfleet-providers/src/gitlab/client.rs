@@ -73,12 +73,13 @@ impl ProviderClient {
         );
 
         if let Some(t) = token {
-            headers.insert(
-                "PRIVATE-TOKEN",
-                reqwest::header::HeaderValue::from_str(t).map_err(|e| {
-                    GitfleetError::from(AuthError::new(format!("Invalid token: {e}")))
-                })?,
-            );
+            // A redirect to another host drops this header, and it would keep GitLab's own PRIVATE-TOKEN.
+            // Both take the same tokens: https://docs.gitlab.com/api/rest/authentication/
+            let mut value = reqwest::header::HeaderValue::from_str(&format!("Bearer {t}"))
+                .map_err(|e| GitfleetError::from(AuthError::new(format!("Invalid token: {e}"))))?;
+
+            value.set_sensitive(true);
+            headers.insert(reqwest::header::AUTHORIZATION, value);
         }
 
         Ok(headers)
@@ -1756,7 +1757,7 @@ mod tests {
 
         let headers = client.build_headers(Some("mytoken"), None).unwrap();
 
-        assert_eq!(headers.get("PRIVATE-TOKEN").unwrap(), "mytoken");
+        assert_eq!(headers.get("Authorization").unwrap(), "Bearer mytoken");
     }
 
     #[test]
@@ -1765,7 +1766,7 @@ mod tests {
 
         let headers = client.build_headers(None, None).unwrap();
 
-        assert!(headers.get("PRIVATE-TOKEN").is_none());
+        assert!(headers.get("Authorization").is_none());
     }
 
     #[test]
