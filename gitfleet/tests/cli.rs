@@ -2009,6 +2009,29 @@ fn snapshot_help_config() {
     insta::assert_snapshot!("help_config", output);
 }
 
+fn make_clone(folder: &std::path::Path, remote: &str) {
+    for args in [
+        vec!["init", "--quiet"],
+        vec!["remote", "add", "origin", remote],
+    ] {
+        let mut git = std::process::Command::new("git");
+
+        git.current_dir(folder).args(args);
+
+        // Git tells a hook where this repository is, and this one must not be touched.
+        for variable in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+        ] {
+            git.env_remove(variable);
+        }
+
+        assert!(git.status().unwrap().success());
+    }
+}
+
 fn in_clone(home: &std::path::Path, clone: &std::path::Path, args: &[&str]) -> Command {
     let mut command = Command::cargo_bin("gitfleet").unwrap();
 
@@ -2028,31 +2051,7 @@ fn a_clone_works_with_only_a_token_variable_after_the_advice_is_followed() {
     let home = tempfile::tempdir().unwrap();
     let clone = tempfile::tempdir().unwrap();
 
-    // Git tells a hook where this repository is, and this one must not be touched.
-    for args in [
-        vec!["init", "--quiet"],
-        vec![
-            "remote",
-            "add",
-            "origin",
-            "https://codeberg.org/org/repo.git",
-        ],
-    ] {
-        let mut git = std::process::Command::new("git");
-
-        git.current_dir(clone.path()).args(args);
-
-        for variable in [
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_INDEX_FILE",
-            "GIT_COMMON_DIR",
-        ] {
-            git.env_remove(variable);
-        }
-
-        assert!(git.status().unwrap().success());
-    }
+    make_clone(clone.path(), "https://codeberg.org/org/repo.git");
 
     in_clone(home.path(), clone.path(), &["browse", "open"])
         .assert()
@@ -2078,4 +2077,50 @@ fn a_clone_works_with_only_a_token_variable_after_the_advice_is_followed() {
         .assert()
         .success()
         .stdout(predicate::str::contains("secret"));
+}
+
+#[test]
+fn a_profile_that_names_its_host_goes_before_one_that_does_not() {
+    let home = tempfile::tempdir().unwrap();
+    let clone = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+    make_clone(clone.path(), "https://github.com/org/repo.git");
+
+    let credentials = r#"
+active_profile = "a"
+
+[profiles.a]
+provider = "gitlab"
+token = "secret-a"
+
+[profiles.f]
+provider = "forgejo"
+
+[profiles.w]
+token = "secret-w"
+
+[profiles.x]
+host = "github.com"
+token = "secret-x"
+"#;
+
+    std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
+
+    for (host, password) in [
+        ("github.com", "password=secret-x"),
+        ("codeberg.org", "password=secret\n"),
+    ] {
+        in_clone(home.path(), clone.path(), &["git-credential", "get"])
+            .write_stdin(format!("protocol=https\nhost={host}\n\n"))
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(password));
+    }
+
+    in_clone(home.path(), clone.path(), &["auth", "detect"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Switched to profile 'x'"));
 }

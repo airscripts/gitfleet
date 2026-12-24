@@ -31,6 +31,9 @@ Without `--provider`, Gitfleet knows `github.com`, `gitlab.com`, `codeberg.org`,
 Gitfleet answers only for the same scheme, host, and port as in a profile, so an
 unencrypted remote does not receive the token of an HTTPS server.
 
+A profile without a host is for the public host of its provider. A profile that names
+that host goes before it.
+
 ## Token Storage
 
 Profile metadata is stored at `~/.config/gitfleet/credentials.toml` with mode
