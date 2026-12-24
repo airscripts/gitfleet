@@ -796,14 +796,7 @@ fn replace_file(temporary_path: &Path, destination: &Path) -> std::io::Result<()
 }
 
 fn delete_profile_token(profile: &str) -> Result<(), ConfigError> {
-    match delete_token(profile) {
-        Ok(()) => Ok(()),
-        Err(error) if uses_file_credential_store() => {
-            tracing::debug!(profile, %error, "Unable to remove stale keyring credential");
-            Ok(())
-        }
-        Err(error) => Err(error),
-    }
+    delete_token(profile)
 }
 
 // Tokens in the file were saved while the file was the store. The file is about to be

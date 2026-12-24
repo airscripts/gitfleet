@@ -66,7 +66,7 @@ jobs:
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
 
-      # The full history is needed to prove that the tagged commit is on main.
+      # The full history is needed to prove that the tagged commit is on main or a release branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         name: Checkout Code
 

@@ -90,7 +90,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          tagged="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          # By its full reference: a branch of the same name must not answer for the tag.
+          kind="$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.type)"
+          tagged="$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)"
+
+          if [ "$kind" = "tag" ]; then
+            tagged="$(gh api "repos/$GH_REPO/git/tags/$tagged" --jq .object.sha)"
+          fi
 
           if [ "$tagged" != "$COMMIT" ]; then
             echo "tag $TAG now names $tagged, but the files were built from $COMMIT" >&2
