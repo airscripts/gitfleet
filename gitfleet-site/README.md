@@ -66,8 +66,14 @@ CI installs Chromium with OS dependencies before `pnpm test:e2e`.
 The site is served by Cloudflare Pages at <https://gitfleet.airscript.it>. The
 Deploy workflow publishes the `dist/` from the Build workflow once the tests
 pass, on pushes to `main` or a manual run on `main`; pull requests are verified,
-built and tested but not deployed. Response headers live in `public/_headers`. Unknown paths get
-`src/pages/404.astro`; without it Pages would answer them with the homepage.
+built and tested but not deployed. Unknown paths get `src/pages/404.astro`; without it Pages
+would answer them with the homepage.
+
+Response headers live in `public/_headers`. The Content-Security-Policy there allows only what
+the pages load: their own files, the Google Fonts stylesheet and font files, the GitHub API for
+the star count, and the inline theme script by its SHA-256 hash. `tests/headers.test.ts` fails
+when the built pages need something the policy does not allow, so a change to the inline script
+in `src/layouts/BaseLayout.astro` needs the new hash in `public/_headers`.
 
 To deploy a fork, create a Cloudflare Pages project named `gitfleet` and add
 `CLOUDFLARE_API_TOKEN` (a token with the account's Cloudflare Pages Edit
