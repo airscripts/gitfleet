@@ -13,10 +13,15 @@ impl ProviderClient {
         body: Option<serde_json::Value>,
     ) -> Result<serde_json::Value, GitfleetError> {
         let is_deletion = method == Method::DELETE;
+        let is_read = method == Method::GET;
         let response = self.request(method, endpoint, body).await?;
 
         if is_deletion && response.status() == StatusCode::NO_CONTENT {
             return Ok(serde_json::json!({ "status": "deleted" }));
+        }
+
+        if is_read {
+            return crate::parse_json(response).await;
         }
 
         crate::parse_json_or_done(response).await
