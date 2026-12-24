@@ -13,6 +13,11 @@
 # Every playbook sources this file. Change pointings here or via env vars.
 set -euo pipefail
 
+# Git tells a hook, and a command of a rebase, where its repository is. The playbooks make their
+# own, and must not change that one.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 if [ -z "${GITFLEET_PLAYBOOK_REPO:-}" ]; then
   echo "[ERROR] GITFLEET_PLAYBOOK_REPO is not set. Use a disposable test repository."
   echo "        GITFLEET_PLAYBOOK_REPO=owner/gitfleet-test bash gitfleet-playbooks/all.sh"

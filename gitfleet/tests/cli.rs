@@ -2122,6 +2122,13 @@ fn a_workspace_spans_all_providers_with_one_profile_for_each_server() {
     );
 }
 
+const GIT_VARIABLES: [&str; 4] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+];
+
 fn make_clone(folder: &std::path::Path, remote: &str) {
     for args in [
         vec!["init", "--quiet"],
@@ -2132,12 +2139,7 @@ fn make_clone(folder: &std::path::Path, remote: &str) {
         git.current_dir(folder).args(args);
 
         // Git tells a hook where this repository is, and this one must not be touched.
-        for variable in [
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_INDEX_FILE",
-            "GIT_COMMON_DIR",
-        ] {
+        for variable in GIT_VARIABLES {
             git.env_remove(variable);
         }
 
@@ -2155,6 +2157,10 @@ fn in_clone(home: &std::path::Path, clone: &std::path::Path, args: &[&str]) -> C
         .env("GITFLEET_FORGEJO_TOKEN", "secret")
         .env_remove("GITFLEET_PROFILE")
         .args(args);
+
+    for variable in GIT_VARIABLES {
+        command.env_remove(variable);
+    }
 
     command
 }
