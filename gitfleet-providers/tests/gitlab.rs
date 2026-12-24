@@ -4947,3 +4947,59 @@ async fn test_gitlab_leaves_a_protected_branch_alone() {
 
     assert!(requests.iter().all(|request| request.method == "GET"));
 }
+
+/// GitLab lets the weakest rule win, so a new pattern would open a branch with a stricter rule.
+#[tokio::test]
+#[serial]
+async fn test_gitlab_adds_no_pattern_beside_a_rule_for_the_same_branches() {
+    let server = MockServer::start().await;
+
+    Mock::given(method("GET"))
+        .and(path("/projects/org%2Frepo/protected_branches"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+            {"name": "main"}, {"name": "release/1"}, {"name": "*-stable"}
+        ])))
+        .mount(&server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/projects/org%2Frepo/protected_branches"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({"name": "new"})))
+        .mount(&server)
+        .await;
+
+    setup_token();
+
+    let provider = GitLabProvider::with_base_url(&server.uri());
+    let ops = provider.policy_ops().unwrap();
+
+    let mut results = Vec::new();
+
+    for pattern in ["release/*", "rel*", "m*n", "fix/*e"] {
+        results.push(
+            ops.protect_branch("org/repo", pattern, serde_json::json!({}))
+                .await,
+        );
+    }
+
+    // No name has both endings.
+    let free = ops
+        .protect_branch("org/repo", "fix/*-done", serde_json::json!({}))
+        .await;
+
+    teardown_token();
+
+    for (result, rules) in results.into_iter().zip([
+        "'release/1', '*-stable'",
+        "'release/1', '*-stable'",
+        "'main'",
+        "'*-stable'",
+    ]) {
+        let error = result.unwrap_err().to_string();
+
+        assert!(error.contains(rules), "{error}");
+        assert!(error.contains("Nothing was changed"), "{error}");
+    }
+
+    assert_eq!(free.unwrap()["name"], "new");
+}

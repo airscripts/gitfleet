@@ -1,4 +1,4 @@
-use gitfleet_core::errors::GitfleetError;
+use gitfleet_core::errors::{GitfleetError, UnprocessableError};
 use gitfleet_core::types::TagProtection;
 
 use crate::gitlab::client::ProviderClient;
@@ -22,6 +22,35 @@ fn covers(rule: &str, branch: &str) -> bool {
         .map(|(index, _)| index)
         .chain([branch.len()])
         .any(|index| covers(rest, &branch[index..]))
+}
+
+/// Whether a branch can have a name that fits both.
+fn overlap(one: &str, other: &str) -> bool {
+    let one: Vec<char> = one.chars().collect();
+    let other: Vec<char> = other.chars().collect();
+
+    // `fits[j]` is about the rest of `one` and `other[j..]`, from the end to the start.
+    let mut fits = vec![false; other.len() + 1];
+    fits[other.len()] = true;
+
+    for j in (0..other.len()).rev() {
+        fits[j] = other[j] == '*' && fits[j + 1];
+    }
+
+    for &character in one.iter().rev() {
+        let next = fits.clone();
+        fits[other.len()] = character == '*' && next[other.len()];
+
+        for j in (0..other.len()).rev() {
+            fits[j] = if character == '*' || other[j] == '*' {
+                next[j] || fits[j + 1]
+            } else {
+                character == other[j] && next[j + 1]
+            };
+        }
+    }
+
+    fits[0]
 }
 
 pub struct PolicyApi;
@@ -49,7 +78,8 @@ impl PolicyApi {
     }
 
     /// The rule of the branch, or else one with a pattern that covers it. GitLab lets the weakest
-    /// of several rules win, so a new one next to a pattern could open the branch.
+    /// of several rules win, so a new one next to another could open a branch. A pattern that can
+    /// reach the branches of another rule is an error for that reason.
     pub async fn existing_protection(
         client: &ProviderClient,
         project: &str,
@@ -71,7 +101,25 @@ impl PolicyApi {
             .position(is_exact)
             .or_else(|| rules.iter().position(is_covering));
 
-        Ok(position.map(|index| rules.swap_remove(index)))
+        if let Some(index) = position {
+            return Ok(Some(rules.swap_remove(index)));
+        }
+
+        let overlapping: Vec<_> = rules
+            .iter()
+            .filter_map(|rule| rule["name"].as_str())
+            .filter(|name| overlap(name, branch))
+            .map(|name| format!("'{name}'"))
+            .collect();
+
+        if overlapping.is_empty() {
+            return Ok(None);
+        }
+
+        Err(GitfleetError::from(UnprocessableError::new(format!(
+            "'{branch}' can cover the same branches as {}, and GitLab follows the weakest rule. Nothing was changed. Protect the other branches by their names, or change the rules in the settings of the repository.",
+            overlapping.join(", ")
+        ))))
     }
 
     pub async fn protect_branch(
@@ -232,6 +280,35 @@ mod tests {
     #[test]
     fn test_encode_path() {
         assert_eq!(encode_path("org/repo"), "org%2Frepo");
+    }
+
+    #[test]
+    fn patterns_overlap_when_one_name_fits_both() {
+        for (one, other) in [
+            ("release/*", "release/1"),
+            ("rel*", "release/*"),
+            ("*-stable", "1-*"),
+            ("*", "main"),
+            ("a*c", "ab*"),
+            ("*a*", "*b*"),
+            ("é*", "*é"),
+        ] {
+            assert!(overlap(one, other), "{one} {other}");
+            assert!(overlap(other, one), "{other} {one}");
+        }
+
+        for (one, other) in [
+            ("release/*", "main"),
+            ("release/*", "release"),
+            ("*-stable", "*-done"),
+            ("a*", "b*"),
+            ("main", "MAIN"),
+        ] {
+            assert!(!overlap(one, other), "{one} {other}");
+            assert!(!overlap(other, one), "{other} {one}");
+        }
+
+        assert!(!overlap(&"*a".repeat(200), &"*b".repeat(200)));
     }
 
     #[test]
