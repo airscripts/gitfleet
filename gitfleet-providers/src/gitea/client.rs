@@ -227,8 +227,11 @@ impl ProviderClient {
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.contains("rel=\"next\""));
 
+        // An empty list is null in some answers.
+        let list: Option<W> = crate::parse_json(response).await?;
+
         Ok(Page {
-            items: unwrap(crate::parse_json(response).await?),
+            items: list.map(unwrap).unwrap_or_default(),
             total,
             has_next_link,
         })
