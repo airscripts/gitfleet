@@ -2295,8 +2295,8 @@ fn secret_values_come_from_standard_input_and_stay_out_of_the_output() {
     std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
 
     let commands: [&[&str]; 3] = [
-        &["secret", "set", "KEY"],
-        &["variable", "set", "KEY"],
+        &["secret", "set", "KEY", "--stdin"],
+        &["variable", "set", "KEY", "--stdin"],
         &[
             "webhook",
             "create",
@@ -2319,10 +2319,40 @@ fn secret_values_come_from_standard_input_and_stay_out_of_the_output() {
                 .stderr(predicate::str::contains("top").not());
         }
 
-        in_clone(home.path(), clone.path(), command)
-            .write_stdin("")
+        for nothing in ["", "\n"] {
+            in_clone(home.path(), clone.path(), command)
+                .write_stdin(nothing)
+                .assert()
+                .failure()
+                .stderr(predicate::str::contains("it is empty"));
+        }
+    }
+
+    // In a loop such as `while read name value`, the input holds the other lines.
+    for command in [["secret", "set", "KEY"], ["variable", "set", "KEY"]] {
+        in_clone(home.path(), clone.path(), &command)
+            .write_stdin("OTHER value\n")
             .assert()
             .failure()
-            .stderr(predicate::str::contains("standard input"));
+            .stderr(predicate::str::contains("--stdin"));
+    }
+
+    let empty: [&[&str]; 2] = [
+        &["secret", "set", "KEY", ""],
+        &[
+            "webhook",
+            "create",
+            "--url",
+            "https://a.test",
+            "--secret",
+            "",
+        ],
+    ];
+
+    for command in empty {
+        in_clone(home.path(), clone.path(), command)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("it is empty"));
     }
 }

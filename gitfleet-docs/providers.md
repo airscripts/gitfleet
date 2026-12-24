@@ -107,7 +107,9 @@ variables can have a description, and `set` keeps it.
 - `variable list` hides the values. `gitfleet api` shows them.
 - A webhook event that the server does not know is an error, and no webhook is created.
 - `policy branch-protection set` creates a rule that also holds for administrators and
-  allows changes only through a merge. It leaves a rule that exists as it is.
+  allows changes only through a merge. A branch has to exist, and one that a rule covers
+  already, also through a pattern such as `release/*`, is left as it is. The answer then
+  shows that rule, and has `"changed": false` in JSON.
   `get` also finds the rule whose pattern covers the branch, and `delete` wants the
   exact name of the rule.
 - `policy tag-protection create` lets only you create such tags, because the server
@@ -116,8 +118,8 @@ variables can have a description, and `set` keeps it.
 - People join an organization through its teams, so `access org invite` is unsupported.
   `access team create` makes a team that can read, and that has no members and no
   repositories yet.
-- `wiki edit` never creates a page. `wiki view` takes the title or the path from
-  `wiki list`.
+- `wiki edit` never creates a page. `wiki view`, `wiki edit`, and `wiki delete` look for the
+  exact title first, and then for the path from `wiki list`.
 - `registry list` has one entry for each version of a package, and `registry view` shows
   the newest one with the names of the others.
 - Notifications have no reason, and `inbox list --participating` is unsupported.

@@ -423,10 +423,13 @@ check_secrets() {
 
     for kind in secret variable; do
         input="$work/value"
-        check "a $kind is created from standard input" '.' "$kind" set api_key --repo gf/rest
-        input=/dev/null
-        refuse "a $kind without a value is refused" "standard input" \
+        check "a $kind is created from standard input" '.' "$kind" set api_key --stdin \
+            --repo gf/rest
+        refuse "input that nobody asked for is not read" "--stdin" \
             "$kind" set api_key --repo gf/rest
+        input=/dev/null
+        refuse "a $kind without a value is refused" "it is empty" \
+            "$kind" set api_key --stdin --repo gf/rest
 
         if [ "$flavor" = gitea ]; then
             "$gitfleet" api put --endpoint "/repos/gf/rest/actions/${kind}s/API_KEY" --yes --json \
@@ -434,7 +437,7 @@ check_secrets() {
         fi
 
         input="$work/value"
-        check "a $kind is replaced" '.' "$kind" set API_KEY --repo gf/rest
+        check "a $kind is replaced" '.' "$kind" set API_KEY --stdin --repo gf/rest
         input=/dev/null
 
         if [ "$flavor" = gitea ]; then
@@ -476,6 +479,11 @@ check_webhooks() {
         webhook create --url http://127.0.0.1:9/hook --events deployment --active --repo gf/rest
     check "none is left behind" 'length == 1 and (.[0].events | index("pull_request"))' \
         webhook list --repo gf/rest
+    check "the case of an event does not matter" '.events == ["push"]' \
+        webhook create --url http://127.0.0.1:9/hook --events Push --active --repo gf/rest
+    check "the second webhook is deleted" '.' webhook delete "$(
+        "$gitfleet" webhook list --repo gf/rest --json | jq '[.[].id] | max'
+    )" --repo gf/rest --yes
     check "a webhook is tested" '.' webhook test "$hook" --repo gf/rest
     refuse "a webhook is not deleted without a yes" "--yes" webhook delete "$hook" --repo gf/rest
     check "a webhook is deleted" '.' webhook delete "$hook" --repo gf/rest --yes
@@ -494,8 +502,15 @@ check_rules() {
 
     "$gitfleet" api patch --endpoint /repos/gf/rest/branch_protections/main --yes --json \
         --body '{"required_approvals":2,"enable_push":true}' > /dev/null
-    check "protecting it again changes nothing" '.required_approvals == 2 and .enable_push' \
+    check "protecting it again changes nothing" \
+        '.required_approvals == 2 and .enable_push and .changed == false' \
         policy branch-protection set main --repo gf/rest
+    refuse "a branch in other case is not the same" "not found" \
+        policy branch-protection set MAIN --repo gf/rest
+    refuse "a branch that does not exist gets no rule" "not found" \
+        policy branch-protection set mian --repo gf/rest
+    check "no other rule appeared" 'length == 1' \
+        api get --endpoint /repos/gf/rest/branch_protections
 
     "$gitfleet" api post --endpoint /repos/gf/rest/branches --yes --json \
         --body '{"new_branch_name":"release/1","old_branch_name":"main"}' > /dev/null
@@ -503,6 +518,13 @@ check_rules() {
         policy branch-protection set 'release/*' --repo gf/rest
     check "it covers a branch" '.rule_name == "release/*"' \
         policy branch-protection get release/1 --repo gf/rest
+    "$gitfleet" api patch --endpoint '/repos/gf/rest/branch_protections/release%2F*' --yes --json \
+        --body '{"required_approvals":2}' > /dev/null
+    check "a covered branch keeps its approvals" \
+        '.rule_name == "release/*" and .required_approvals == 2 and .changed == false' \
+        policy branch-protection set release/1 --repo gf/rest
+    check "the pattern is still in effect" '.effective_branch_protection_name == "release/*"' \
+        api get --endpoint /repos/gf/rest/branches/release%2F1
 
     refuse "a rule is not deleted without a yes" "--yes" \
         policy branch-protection delete main --repo gf/rest
@@ -546,6 +568,18 @@ check_wiki() {
     refuse "a page is not deleted without a yes" "--yes" wiki delete Home --repo gf/rest
     check "a page is deleted" '.' wiki delete "Guides/How To-Do é?" --repo gf/rest --yes
     check "the other page stays" 'length == 1' wiki list --repo gf/rest
+
+    "$gitfleet" wiki create --title "a b" --content space --repo gf/rest --json > /dev/null
+    "$gitfleet" wiki create --title "a-b" --content hyphen --repo gf/rest --json > /dev/null
+    check "a similar title is another page" '.content == "hyphen"' wiki view a-b --repo gf/rest
+    check "only the named page is edited" '.title == "a-b"' \
+        wiki edit a-b --content edited --repo gf/rest
+    check "its neighbour keeps its text" '.content == "space"' wiki view "a b" --repo gf/rest
+    check "only the named page is deleted" '.' wiki delete a-b --repo gf/rest --yes
+    check "its neighbour is still there" 'map(.title) | sort == ["Home", "a b"]' \
+        wiki list --repo gf/rest
+    check "its neighbour is found by its path" '.title == "a b"' wiki view a-b --repo gf/rest
+    check "its neighbour is deleted" '.' wiki delete "a b" --repo gf/rest --yes
 }
 
 check_people() {

@@ -63,9 +63,12 @@ fn unknown_events(requested: &[String], accepted: &[String]) -> Vec<String> {
     requested
         .iter()
         .filter(|event| {
-            let event = event.strip_suffix("_only").unwrap_or(event);
+            let event = event.to_lowercase();
+            let event = event.strip_suffix("_only").unwrap_or(&event);
 
-            !accepted.iter().any(|accepted| accepted == event)
+            !accepted
+                .iter()
+                .any(|accepted| accepted.eq_ignore_ascii_case(event))
         })
         .cloned()
         .collect()
@@ -110,10 +113,16 @@ impl WebhookOps for ProviderClient {
 
         // The server ignores events that it does not know, and such a webhook would never fire.
         if !unknown.is_empty() {
-            self.remove_webhook(repo, hook.id).await?;
+            let outcome = match self.remove_webhook(repo, hook.id).await {
+                Ok(()) => "No webhook was created.".to_string(),
+                Err(error) => format!(
+                    "Webhook {id} was created without them, and removing it failed: {error} Remove it with `gitfleet webhook delete {id} --repo {repo}`.",
+                    id = hook.id
+                ),
+            };
 
             return Err(GitfleetError::from(UnprocessableError::new(format!(
-                "The server does not know these webhook events: {}. No webhook was created.",
+                "The server does not know these webhook events: {}. {outcome}",
                 unknown.join(", ")
             ))));
         }

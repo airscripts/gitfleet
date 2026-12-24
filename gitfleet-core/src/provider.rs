@@ -661,6 +661,7 @@ pub trait PolicyOps: Send + Sync {
         repo: &str,
         branch: &str,
     ) -> Result<serde_json::Value, GitfleetError>;
+    /// Returns the rule. One that was there before and is left alone has `"changed": false`.
     async fn protect_branch(
         &self,
         repo: &str,

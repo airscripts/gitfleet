@@ -18,7 +18,8 @@ Use variables for non-secret configuration. Values can still affect builds and
 deployments, so review dependent pipelines before deleting or changing them. Use
 `secret` for sensitive values when the provider supports repository secrets.
 
-Without a value, `variable set` asks for it or reads it from standard input.
+Without a value, `variable set` asks for it at a terminal. In a script, `--stdin` reads it
+from standard input.
 
 ## Common Commands
 
