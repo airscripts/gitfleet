@@ -34,7 +34,8 @@ Semantic Versioning.
   or hidden GitLab variable.
 - `gitfleet-scripts/clean.sh` shows what it removes and asks first, or needs `--yes`.
 - A release is built only from a tag of the form `vX.Y.Z` or `vX.Y.Z-rc.N` whose commit
-  is on `main`, and a release that already has files is not published again.
+  is on `main` or on a release branch named `X.Y`, and a release that already has files
+  is not published again.
 
 ### Fixed
 
@@ -43,7 +44,8 @@ Semantic Versioning.
 - Raw `POST`, `PUT`, and `PATCH` requests that the provider answers without a body
   succeed instead of reporting a failure after the change was made.
 - A token saved in the credentials file is kept when the store changes to the system
-  keyring, and using the file store no longer removes tokens from the keyring.
+  keyring, and using the file store no longer removes tokens from the keyring. A logout
+  under the file store therefore leaves a keyring entry of the same profile name alone.
 - Identifiers of gists, codespaces, and snippets are encoded in the request path.
 - The playbooks work in a private temporary folder and a throwaway configuration, so
   they no longer touch the real profiles.

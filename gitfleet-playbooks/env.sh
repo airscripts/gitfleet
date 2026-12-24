@@ -171,8 +171,7 @@ use_isolated_config_home() {
   export GITFLEET_HOME="$PB_CONFIG_HOME"
 
   # The system keyring is shared by every home folder. Only the file store keeps a login or
-  # logout made here away from the real profiles, and the profile name above is unique because
-  # the file store clears the keyring entry of each profile name that it writes.
+  # logout made here away from the real profiles.
   export GITFLEET_CREDENTIAL_STORE=file
 
   # A profile selected for the real configuration does not exist in the throwaway one.

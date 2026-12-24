@@ -15,6 +15,10 @@ on:
         required: true
         type: string
 
+      commit:
+        required: true
+        type: string
+
 permissions:
   contents: write
 
@@ -75,11 +79,30 @@ jobs:
 
           echo "Release $TAG exists without assets; publishing into it."
 
+      - name: Check The Tag Still Names The Built Commit
+
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          COMMIT: ${{ inputs.commit }}
+
+        run: |
+          set -euo pipefail
+
+          tagged="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+
+          if [ "$tagged" != "$COMMIT" ]; then
+            echo "tag $TAG now names $tagged, but the files were built from $COMMIT" >&2
+            exit 1
+          fi
+
       - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         name: Publish Release
 
         with:
           tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ inputs.commit }}
           name: ${{ inputs.tag }}
           body_path: release/release-notes.md
           prerelease: ${{ inputs.prerelease }}

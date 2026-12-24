@@ -460,7 +460,7 @@ fn is_folder_name(name: &str) -> bool {
         (Some(std::path::Component::Normal(_)), None)
     );
 
-    is_single_folder && !name.contains(['/', '\\']) && !name.starts_with('-')
+    is_single_folder && !name.contains(['/', '\\'])
 }
 
 fn clone_url(host: &str, repository: &str, ssh: bool) -> String {
@@ -739,15 +739,7 @@ mod tests {
     #[test]
     fn a_name_that_is_a_path_is_not_cloned() {
         let root = tempfile::tempdir().unwrap();
-        let names = [
-            "../outside",
-            "/etc",
-            "nested/name",
-            "..",
-            ".",
-            "",
-            "-upload-pack",
-        ];
+        let names = ["../outside", "/etc", "nested/name", "..", ".", ""];
 
         let targets = build_clone_targets(
             names.iter().map(|name| repo(name, false, false)).collect(),
@@ -764,6 +756,7 @@ mod tests {
         }
 
         assert!(is_folder_name("my project.rs"));
+        assert!(is_folder_name("-leading-hyphen"));
     }
 
     #[test]

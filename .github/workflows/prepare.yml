@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          tag="${RAW_TAG#refs/tags/}"
+          tag="$RAW_TAG"
           pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$'
 
           if [[ ! "$tag" =~ $pattern ]]; then
@@ -85,10 +85,24 @@ jobs:
           set -euo pipefail
 
           commit="$(git rev-parse --verify 'HEAD^{commit}')"
-          main="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
+          branch=""
 
-          if ! git merge-base --is-ancestor "$commit" "$main"; then
-            echo "release tag $TAG points at $commit, which is not on main" >&2
+          # A patch release of an older line is cut from its own branch, named X.Y.
+          while read -r candidate; do
+            name="${candidate#refs/remotes/origin/}"
+
+            if [[ "$name" != "main" && ! "$name" =~ ^[0-9]+\.[0-9]+$ ]]; then
+              continue
+            fi
+
+            if git merge-base --is-ancestor "$commit" "$candidate"; then
+              branch="$name"
+              break
+            fi
+          done < <(git for-each-ref --format='%(refname)' refs/remotes/origin)
+
+          if [ -z "$branch" ]; then
+            echo "release tag $TAG points at $commit, which is on neither main nor a release branch" >&2
             exit 1
           fi
 

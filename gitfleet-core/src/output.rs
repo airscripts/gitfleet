@@ -130,14 +130,10 @@ impl Renderer {
         }
 
         let p = &self.palette;
-        eprintln!(
-            "{} {}",
-            p.error_bold("Error:"),
-            p.error(&printable(message))
-        );
+        eprintln!("{} {}", p.error_bold("Error:"), p.error(&plain(message)));
 
         if let Some(h) = hint {
-            eprintln!("{} {}", p.muted("Hint:"), p.dim(&printable(h)));
+            eprintln!("{} {}", p.muted("Hint:"), p.dim(&plain(h)));
         }
     }
 
@@ -205,7 +201,7 @@ impl Renderer {
                 keys.iter()
                     .enumerate()
                     .map(|(i, k)| {
-                        let val = printable(&obj.get(*k).map(json_to_string).unwrap_or_default());
+                        let val = plain(&obj.get(*k).map(json_to_string).unwrap_or_default());
 
                         if val.len() > widths[i] {
                             widths[i] = val.len();
@@ -329,6 +325,7 @@ impl Renderer {
             _ => (Icons::info(), p.info("Info")),
         };
 
+        let content = &printable(content);
         let lines: Vec<&str> = content.split('\n').collect();
 
         if lines.len() <= 1 {
@@ -523,18 +520,42 @@ pub fn printable(text: &str) -> String {
             continue;
         }
 
-        let is_layout = matches!(character, '\n' | '\t');
-
-        if character.is_control() && !is_layout {
-            printable.push(REPLACEMENT);
-        } else {
-            printable.push(character);
-        }
-
+        push_printable(&mut printable, character, rest);
         rest = &rest[character.len_utf8()..];
     }
 
     printable
+}
+
+/// As `printable`, for text that the renderer has not colored yet: a color sequence from a
+/// server goes too, since it could hide what follows it.
+pub fn plain(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    let mut rest = text;
+
+    while let Some(character) = rest.chars().next() {
+        push_printable(&mut plain, character, rest);
+        rest = &rest[character.len_utf8()..];
+    }
+
+    plain
+}
+
+fn push_printable(printable: &mut String, character: char, rest: &str) {
+    let is_layout = matches!(character, '\n' | '\t');
+
+    // Text typed into a web form ends its lines with both characters.
+    let is_line_end = rest.starts_with("\r\n");
+
+    if is_line_end {
+        return;
+    }
+
+    if character.is_control() && !is_layout {
+        printable.push(REPLACEMENT);
+    } else {
+        printable.push(character);
+    }
 }
 
 fn color_sequence_length(text: &str) -> Option<usize> {
@@ -588,6 +609,12 @@ mod tests {
         assert_eq!(clipboard, "title\u{fffd}]52;c;ZXZpbA==\u{fffd}");
         assert_eq!(cursor, "shown\u{fffd}[2K\u{fffd}[1Ahidden\u{fffd}over");
         assert_eq!(late_control, "caf\u{e9}\u{fffd}31m");
+
+        assert_eq!(printable("one\r\ntwo\rthree"), "one\ntwo\u{fffd}three");
+        assert_eq!(
+            plain("\x1b[8mhidden\x1b[0m"),
+            "\u{fffd}[8mhidden\u{fffd}[0m"
+        );
     }
 
     #[test]

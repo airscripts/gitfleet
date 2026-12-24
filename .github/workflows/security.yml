@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: rustsec/audit-check@e60d118ced3b46aa382eec6fa3ec11d436c7e1b1
+      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         name: Audit Vulnerabilities
 
         with:
