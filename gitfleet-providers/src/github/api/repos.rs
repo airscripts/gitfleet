@@ -1,8 +1,8 @@
 use gitfleet_core::errors::GitfleetError;
 use gitfleet_core::types::RepoSummary;
 
-use crate::github::api::path::{encode_repo, encode_segment, repo_path};
 use crate::github::client::ProviderClient;
+use crate::path::{encode_repo, encode_segment, repo_path};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GitHubRepoResponse {

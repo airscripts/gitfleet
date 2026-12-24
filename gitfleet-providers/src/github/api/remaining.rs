@@ -1,8 +1,8 @@
 use gitfleet_core::errors::{GitfleetError, NotFoundError};
 use gitfleet_core::types::{DependencyReviewChange, IssueTemplate, LicenseDetail, LicenseSummary};
 
-use crate::github::api::path::{encode_path, encode_segment, repo_path};
 use crate::github::client::ProviderClient;
+use crate::path::{encode_path, encode_segment, repo_path};
 
 pub struct TemplatesApi;
 

@@ -1,8 +1,8 @@
 use gitfleet_core::errors::GitfleetError;
 use gitfleet_core::types::GistSummary;
 
-use crate::github::api::path::encode_segment;
 use crate::github::client::ProviderClient;
+use crate::path::encode_segment;
 
 pub struct GistsApi;
 

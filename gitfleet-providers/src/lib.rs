@@ -7,7 +7,9 @@ pub mod github;
 pub mod gitlab;
 pub mod registry;
 
+mod path;
 mod retry;
+mod transport;
 
 pub use github::GitHubProvider;
 pub use gitlab::GitLabProvider;
