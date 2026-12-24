@@ -7,8 +7,11 @@ This workflow is intentionally conservative. It starts with authentication and
 read commands so you can confirm the selected account, provider, host, and
 repository context before making changes.
 
+On Linux and macOS, start with the installer. For Windows and other ways, see
+[Installation](../../README.md#installation).
+
 ```bash
-cargo install --path gitfleet
+curl -fsSL https://raw.githubusercontent.com/airscripts/gitfleet/main/install.sh | sh
 
 gitfleet auth login
 gitfleet auth status

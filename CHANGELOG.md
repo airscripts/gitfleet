@@ -5,6 +5,16 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Added `install.sh` and `install.ps1`, which install or update Gitfleet on
+  Linux, macOS, and Windows after checking the checksum.
+
+### Changed
+
+- The Linux binaries run on glibc 2.28 and newer, such as Debian 10 and Ubuntu
+  20.04, instead of needing glibc 2.39.
+
 ### Security
 
 - Updated dependencies to clear known security advisories in TLS, QUIC, JSON

@@ -7,4 +7,6 @@ pre-commit:
       run: cargo fmt --check && CARGO_BUILD_JOBS=4 cargo check --workspace
 
     unit:
-      run: CARGO_BUILD_JOBS=4 cargo test --workspace --lib --bins
+      # Git tells a hook where this repository is. A test that makes a repository of its own would
+      # inherit that in a worktree, and then change this one.
+      run: unset $(git rev-parse --local-env-vars) && CARGO_BUILD_JOBS=4 cargo test --workspace --lib --bins

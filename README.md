@@ -3,8 +3,8 @@
 [![Main](https://github.com/airscripts/gitfleet/actions/workflows/main.yml/badge.svg)](https://github.com/airscripts/gitfleet/actions/workflows/main.yml)
 [![Coverage](https://img.shields.io/badge/coverage-86.48%25-brightgreen)](https://github.com/airscripts/gitfleet/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![LOC](https://img.shields.io/badge/loc-55223-blue)](gitfleet-scripts/loc.sh)
-[![Tests](https://img.shields.io/badge/tests-1813-blue)](gitfleet-scripts/tests.sh)
+[![LOC](https://img.shields.io/badge/loc-55918-blue)](gitfleet-scripts/loc.sh)
+[![Tests](https://img.shields.io/badge/tests-1839-blue)](gitfleet-scripts/tests.sh)
 
 Command every repository as one fleet.
 
@@ -33,11 +33,46 @@ pretending every provider has the same behavior.
 
 ## Installation
 
-Download a prebuilt archive from
-[GitHub Releases](https://github.com/airscripts/gitfleet/releases). Each archive
-includes both executable names, `gitfleet` and `gf`, plus the project license.
+Install or update Gitfleet on Linux and macOS:
 
-Gitfleet is also installable from this checkout with Cargo:
+```bash
+curl -fsSL https://raw.githubusercontent.com/airscripts/gitfleet/main/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/airscripts/gitfleet/main/install.ps1 | iex
+```
+
+The installer takes the latest release, checks it against its `SHA256SUMS`, and
+starts it once before it replaces anything. It puts `gitfleet` and its short
+name `gf` in `~/.local/bin`, or in `%LOCALAPPDATA%\Programs\Gitfleet\bin` on
+Windows, and says how to add that folder to your `PATH`. It never overwrites a
+program of another project that has the same name.
+
+These environment variables change what it does, for example with
+`| GITFLEET_VERSION=0.2.0 sh` at the end of the first command:
+
+| Variable | Purpose |
+| --- | --- |
+| `GITFLEET_VERSION` | Installs another version than the latest, such as `0.2.0`. |
+| `GITFLEET_PREFIX` | Uses the `bin` folder in this folder. |
+| `GITFLEET_RELEASE_BASE` | Takes the release files from another address, `https://` or `file://`. |
+
+The Linux programs need glibc: 2.39 or newer up to release 0.2.0, and 2.28 or newer
+in later releases. There is no build for musl systems such as Alpine. Where a
+release does not run, build Gitfleet with Cargo and Rust 1.89 or newer:
+
+```bash
+cargo install --locked --git https://github.com/airscripts/gitfleet gitfleet
+```
+
+You can also download an archive from
+[GitHub Releases](https://github.com/airscripts/gitfleet/releases) and unpack it
+yourself.
+
+From a checkout, Cargo installs what is there:
 
 ```bash
 cargo install --path gitfleet

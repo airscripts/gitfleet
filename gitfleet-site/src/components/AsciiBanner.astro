@@ -17,13 +17,11 @@ const viewBox = bannerViewBox(bannerLines[0]?.length ?? 0, bannerLines.length);
 >
   <title>Gitfleet</title>
   <desc>{banner}</desc>
-  {
-    paths.map((path) => (
-      <path
-        class:list={["ascii-glyph", path.accent && "ascii-accent"]}
-        d={path.d}
-        transform={`translate(${path.x} ${path.y})`}
-      />
-    ))
-  }
+  {paths.map((path) => (
+    <path
+      class:list={["ascii-glyph", path.accent && "ascii-accent"]}
+      d={path.d}
+      transform={`translate(${path.x} ${path.y})`}
+    />
+  ))}
 </svg>
