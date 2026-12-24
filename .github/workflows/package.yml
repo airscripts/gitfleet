@@ -89,6 +89,11 @@ jobs:
 
         name: Smoke Test Unix Binaries
 
+      # The C code that TLS needs is compiled by Zig there, which only a real connection proves.
+      - if: runner.os == 'Linux'
+        run: bash gitfleet-scripts/check-https.sh target/${{ matrix.target }}/release/gitfleet
+        name: Check HTTPS On Linux
+
       - if: matrix.target == 'x86_64-pc-windows-msvc' || matrix.target == 'aarch64-pc-windows-msvc'
         shell: pwsh
 
