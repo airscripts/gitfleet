@@ -165,8 +165,10 @@ check_foundation() {
         repo create one --private --initialize --description "First"
     check "a repository is viewed" '.description == "First" and .default_branch == "main"' \
         repo view gf/one
+    refuse "a repository goes public only with a yes" "use --yes" \
+        repo edit gf/one --visibility public
     check "a repository is edited" '.homepage == "https://example.com" and .visibility == "public"' \
-        repo edit gf/one --homepage https://example.com --visibility public
+        repo edit gf/one --homepage https://example.com --visibility public --yes
     refuse "an internal repository is refused" "Visibility 'internal'" repo create other --internal
 
     # One page holds 50 at most, so a longer list proves that paging works.
@@ -211,7 +213,8 @@ check_foundation() {
     check "a repository is cloned" '.' repo clone gf/one --directory "$clone"
 
     (
-        cd "$clone"
+        # Without the clone, the commands below would change the repository of this script.
+        cd "$clone" || exit "$((failures + 1))"
 
         check "the folder finds its server" 'length > 0' label create here --color ffffff
         git remote set-url origin https://unknown.example.com/gf/one.git

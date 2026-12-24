@@ -12,18 +12,14 @@ jobs:
 
     strategy:
       matrix:
-        include:
-          - os: ubuntu-latest
-            programs: target/x86_64-unknown-linux-gnu/release
-
-          - os: macos-latest
-            programs: target/release
-
-          - os: windows-latest
-            programs: target/release
+        # GitHub is often short of Macs, so only main, a release, and a run by hand that asks for it test every system.
+        os: ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref_type == 'tag' || github.event.inputs.systems == 'true') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+
+    env:
+      PROGRAMS: ${{ matrix.os == 'ubuntu-latest' && 'target/x86_64-unknown-linux-gnu/release' || 'target/release' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,11 +49,11 @@ jobs:
         env:
           CARGO_BUILD_JOBS: 4
 
-      - run: ${{ matrix.programs }}/gitfleet --help
+      - run: '"$PROGRAMS/gitfleet" --help'
         name: Test CLI Help
         shell: bash
 
-      - run: ${{ matrix.programs }}/gitfleet version
+      - run: '"$PROGRAMS/gitfleet" version'
         name: Test CLI Version
         shell: bash
 
