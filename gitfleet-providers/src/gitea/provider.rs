@@ -1,7 +1,8 @@
 use gitfleet_core::provider::{
-    AuthOps, BrowseOps, ChangeOps, CodeOps, GitProvider, IdentityOps, IssueOps, LabelOps,
-    PipelineOps, PlanningOps, ProviderCapability, ProviderContext, ProviderId, RawApiOps,
-    ReleaseOps, RepoOps, ReviewOps, RunnerOps, SearchOps, SecretOps, VariableOps, WebhookOps,
+    AccessOps, AuthOps, BrowseOps, ChangeOps, CodeOps, GitProvider, IdentityOps, IssueOps,
+    LabelOps, PipelineOps, PlanningOps, PolicyOps, ProviderCapability, ProviderContext, ProviderId,
+    RawApiOps, ReleaseOps, RepoOps, ReviewOps, RunnerOps, SearchOps, SecretOps, VariableOps,
+    WebhookOps,
 };
 
 use crate::gitea::Flavor;
@@ -24,6 +25,9 @@ static CAPABILITIES: &[ProviderCapability] = &[
     ProviderCapability::Secrets,
     ProviderCapability::Variables,
     ProviderCapability::Webhooks,
+    ProviderCapability::Access,
+    ProviderCapability::RepositoryPolicies,
+    ProviderCapability::TagProtection,
     ProviderCapability::RawApi,
 ];
 
@@ -126,6 +130,14 @@ impl GitProvider for GiteaProvider {
     }
 
     fn webhook_ops(&self) -> Option<&dyn WebhookOps> {
+        Some(&self.client)
+    }
+
+    fn access_ops(&self) -> Option<&dyn AccessOps> {
+        Some(&self.client)
+    }
+
+    fn policy_ops(&self) -> Option<&dyn PolicyOps> {
         Some(&self.client)
     }
 
