@@ -239,7 +239,7 @@ async fn test_gitlab_list_group_repos() {
     Mock::given(method("GET"))
         .and(path("/groups/testgroup/projects"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(project_json()))
         .mount(&server)
         .await;
@@ -275,7 +275,7 @@ async fn test_gitlab_list_user_repos() {
     Mock::given(method("GET"))
         .and(path("/projects"))
         .and(query_param("membership", "true"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(project_json()))
         .mount(&server)
         .await;
@@ -301,7 +301,7 @@ async fn test_gitlab_list_user_named_repos() {
 
     Mock::given(method("GET"))
         .and(path("/users/octocat/projects"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(project_json()))
         .mount(&server)
         .await;
@@ -358,7 +358,7 @@ async fn test_gitlab_create_repo() {
 
     Mock::given(method("POST"))
         .and(path("/projects"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(response))
         .mount(&server)
         .await;
@@ -397,7 +397,7 @@ async fn test_gitlab_delete_repo() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/testgroup%2Fmy-project"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(202))
         .mount(&server)
         .await;
@@ -421,7 +421,7 @@ async fn test_gitlab_star_repo() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/star"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(single_project_json()))
         .mount(&server)
         .await;
@@ -445,7 +445,7 @@ async fn test_gitlab_unstar_repo() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/unstar"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(single_project_json()))
         .mount(&server)
         .await;
@@ -471,7 +471,7 @@ async fn test_gitlab_list_changes() {
         .and(path("/projects/testgroup%2Fmy-project/merge_requests"))
         .and(query_param("state", "opened"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(mr_json()))
         .mount(&server)
         .await;
@@ -512,7 +512,7 @@ async fn test_gitlab_list_changes_with_branches() {
         .and(query_param("per_page", "50"))
         .and(query_param("target_branch", "main"))
         .and(query_param("source_branch", "fix-login"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(mr_json()))
         .mount(&server)
         .await;
@@ -547,7 +547,7 @@ async fn test_gitlab_list_changes_empty() {
         .and(path("/projects/testgroup%2Fmy-project/merge_requests"))
         .and(query_param("state", "opened"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
         .mount(&server)
         .await;
@@ -576,7 +576,7 @@ async fn test_gitlab_list_issues() {
         .and(query_param("state", "opened"))
         .and(query_param("per_page", "30"))
         .and(query_param("labels", "bug&urgent"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_issue_json()))
         .mount(&server)
         .await;
@@ -613,7 +613,7 @@ async fn test_gitlab_create_issue() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/issues"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "id": 200,
             "iid": 6,
@@ -685,7 +685,7 @@ async fn test_gitlab_create_label() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/labels"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "name": "enhancement",
             "color": "#a2eeef",
@@ -726,7 +726,7 @@ async fn test_gitlab_delete_label() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/testgroup%2Fmy-project/labels/bug"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -750,7 +750,7 @@ async fn test_gitlab_update_preserves_existing_label() {
 
     Mock::given(method("PUT"))
         .and(path("/projects/testgroup%2Fmy-project/labels/enhancement"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "new_name": "feature",
             "color": "#1d7a1d",
@@ -795,7 +795,7 @@ async fn test_gitlab_list_pipelines() {
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/pipelines"))
         .and(query_param("per_page", "30"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_pipeline_json()))
         .mount(&server)
         .await;
@@ -828,7 +828,7 @@ async fn test_gitlab_dispatch_pipeline() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/pipeline"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "ref": "main",
             "variables": [
@@ -901,7 +901,7 @@ async fn test_gitlab_list_releases() {
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/releases"))
         .and(query_param("per_page", "10"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_release_json()))
         .mount(&server)
         .await;
@@ -933,7 +933,7 @@ async fn test_gitlab_create_release() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/releases"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "tag_name": "v2.0.0",
             "name": "Release 2.0.0",
@@ -981,7 +981,7 @@ async fn test_gitlab_list_webhooks() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/hooks"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_webhook_json()))
         .mount(&server)
         .await;
@@ -1015,7 +1015,7 @@ async fn test_gitlab_create_webhook() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/hooks"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "url": "https://example.com/new-hook",
             "push_events": true
@@ -1090,7 +1090,7 @@ async fn test_gitlab_remove_webhook() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/testgroup%2Fmy-project/hooks/42"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -1115,7 +1115,7 @@ async fn test_gitlab_list_runners() {
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/runners"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_runner_json()))
         .mount(&server)
         .await;
@@ -1152,7 +1152,7 @@ async fn test_gitlab_remove_runner() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/testgroup%2Fmy-project/runners/10"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -1178,7 +1178,7 @@ async fn test_gitlab_list_notifications() {
         .and(path("/todos"))
         .and(query_param("state", "pending"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_notification_json()))
         .mount(&server)
         .await;
@@ -1187,7 +1187,7 @@ async fn test_gitlab_list_notifications() {
         .and(path("/todos"))
         .and(query_param("state", "done"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
         .mount(&server)
         .await;
@@ -1222,7 +1222,7 @@ async fn test_gitlab_list_notifications_empty() {
     Mock::given(method("GET"))
         .and(path("/todos"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
         .mount(&server)
         .await;
@@ -1248,7 +1248,7 @@ async fn test_gitlab_list_environments() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/environments"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_environment_json()))
         .mount(&server)
         .await;
@@ -1279,7 +1279,7 @@ async fn test_gitlab_create_environment() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/environments"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "id": 2,
             "name": "staging",
@@ -1336,7 +1336,7 @@ async fn test_gitlab_delete_environment_resolves_numeric_id() {
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/environments"))
         .and(query_param("name", "production"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(serde_json::json!([{
                 "id": 1,
@@ -1350,14 +1350,14 @@ async fn test_gitlab_delete_environment_resolves_numeric_id() {
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/environments/1/stop"))
         .and(query_param("force", "true"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200))
         .mount(&server)
         .await;
 
     Mock::given(method("DELETE"))
         .and(path("/projects/testgroup%2Fmy-project/environments/1"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -1384,7 +1384,7 @@ async fn test_gitlab_list_discussions() {
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/issues"))
         .and(query_param("per_page", "10"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_discussion_json()))
         .mount(&server)
         .await;
@@ -1419,7 +1419,7 @@ async fn test_gitlab_list_ssh_keys() {
 
     Mock::given(method("GET"))
         .and(path("/user/keys"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_ssh_key_json()))
         .mount(&server)
         .await;
@@ -1450,7 +1450,7 @@ async fn test_gitlab_add_ssh_key() {
 
     Mock::given(method("POST"))
         .and(path("/user/keys"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "id": 42,
             "title": "New Key",
@@ -1485,7 +1485,7 @@ async fn test_gitlab_delete_ssh_key() {
 
     Mock::given(method("DELETE"))
         .and(path("/user/keys/42"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -1509,7 +1509,7 @@ async fn test_gitlab_list_wiki_pages() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/wikis"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_wiki_json()))
         .mount(&server)
         .await;
@@ -1540,7 +1540,7 @@ async fn test_gitlab_get_wiki_page() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/wikis/home"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_wiki_page_json()))
         .mount(&server)
         .await;
@@ -1570,7 +1570,7 @@ async fn test_gitlab_create_wiki_page() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/wikis"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "title": "New Page",
             "slug": "new-page",
@@ -1619,7 +1619,7 @@ async fn test_gitlab_list_variables() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/variables"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(variables_json))
         .mount(&server)
         .await;
@@ -1650,14 +1650,14 @@ async fn test_gitlab_set_variable() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/variables/MY_VAR"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(404))
         .mount(&server)
         .await;
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/variables"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "key": "MY_VAR",
             "value": "hello"
@@ -1686,7 +1686,7 @@ async fn test_gitlab_set_existing_variable_updates_it() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/variables/MY_VAR"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "key": "MY_VAR",
             "value": "old"
@@ -1696,7 +1696,7 @@ async fn test_gitlab_set_existing_variable_updates_it() {
 
     Mock::given(method("PUT"))
         .and(path("/projects/testgroup%2Fmy-project/variables/MY_VAR"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(
             serde_json::json!({"key": "MY_VAR", "value": "new"}),
         ))
@@ -1728,7 +1728,7 @@ async fn test_gitlab_delete_variable() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/testgroup%2Fmy-project/variables/MY_VAR"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -1754,7 +1754,7 @@ async fn test_gitlab_invite_collaborator() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/members"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "username": "newuser",
             "access_level": 40
@@ -1784,7 +1784,7 @@ async fn test_gitlab_invite_group_member() {
 
     Mock::given(method("POST"))
         .and(path("/groups/testgroup/members"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "username": "newuser",
             "access_level": 50
@@ -1825,7 +1825,7 @@ async fn test_gitlab_search_issues() {
         .and(query_param("scope", "issues"))
         .and(query_param("search", "bug"))
         .and(query_param("per_page", "30"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(search_json))
         .mount(&server)
         .await;
@@ -1871,7 +1871,7 @@ async fn test_gitlab_search_repos() {
         .and(query_param("scope", "projects"))
         .and(query_param("search", "my-project"))
         .and(query_param("per_page", "30"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(search_json))
         .mount(&server)
         .await;
@@ -1903,7 +1903,7 @@ async fn test_gitlab_repo_not_found_error() {
     Mock::given(method("GET"))
         .and(path("/groups/nonexistent/projects"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(404))
         .mount(&server)
         .await;
@@ -1932,7 +1932,7 @@ async fn test_gitlab_repo_unauthorized_error() {
     Mock::given(method("GET"))
         .and(path("/groups/privategroup/projects"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(401))
         .mount(&server)
         .await;
@@ -1957,7 +1957,7 @@ async fn test_gitlab_list_org_repos_empty() {
     Mock::given(method("GET"))
         .and(path("/groups/emptygroup/projects"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
         .mount(&server)
         .await;
@@ -2009,7 +2009,7 @@ async fn test_gitlab_list_runners_empty() {
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/runners"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
         .mount(&server)
         .await;
@@ -2046,7 +2046,7 @@ async fn test_gitlab_list_gpg_keys() {
 
     Mock::given(method("GET"))
         .and(path("/user/gpg_keys"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gpg_json))
         .mount(&server)
         .await;
@@ -2086,7 +2086,7 @@ async fn test_gitlab_list_group_members() {
 
     Mock::given(method("GET"))
         .and(path("/groups/testgroup/members"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(members_json))
         .mount(&server)
         .await;
@@ -2115,7 +2115,7 @@ async fn test_gitlab_remove_group_member_resolves_user_id() {
     Mock::given(method("GET"))
         .and(path("/users"))
         .and(query_param("username", "member1"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": 17, "username": "member1"}
         ])))
@@ -2124,7 +2124,7 @@ async fn test_gitlab_remove_group_member_resolves_user_id() {
 
     Mock::given(method("DELETE"))
         .and(path("/groups/testgroup/members/17"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -2168,7 +2168,7 @@ async fn test_gitlab_archive_repo() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/archive"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(single_project_json()))
         .mount(&server)
         .await;
@@ -2192,7 +2192,7 @@ async fn test_gitlab_unarchive_repo() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/unarchive"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(single_project_json()))
         .mount(&server)
         .await;
@@ -2217,7 +2217,7 @@ async fn test_gitlab_list_forks() {
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/forks"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(project_json()))
         .mount(&server)
         .await;
@@ -2245,7 +2245,7 @@ async fn test_gitlab_fork_repo() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/fork"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "namespace_path": "destination-group"
         })))
@@ -2279,7 +2279,7 @@ async fn test_gitlab_mark_notifications_read() {
 
     Mock::given(method("POST"))
         .and(path("/todos/mark_as_done"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -2303,7 +2303,7 @@ async fn test_gitlab_list_notifications_with_repo() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"id": 42})))
         .mount(&server)
         .await;
@@ -2312,7 +2312,7 @@ async fn test_gitlab_list_notifications_with_repo() {
         .and(path("/todos"))
         .and(query_param("per_page", "100"))
         .and(query_param("project_id", "42"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_notification_json()))
         .mount(&server)
         .await;
@@ -2340,14 +2340,14 @@ async fn test_gitlab_create_repo_in_group() {
 
     Mock::given(method("GET"))
         .and(path("/groups/testgroup"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"id": 77})))
         .mount(&server)
         .await;
 
     Mock::given(method("POST"))
         .and(path("/projects"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "name": "group-project",
             "visibility": "private",
@@ -2387,7 +2387,7 @@ async fn test_gitlab_update_repo() {
 
     Mock::given(method("PUT"))
         .and(path("/projects/testgroup%2Fmy-project"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 42,
             "name": "my-project-updated",
@@ -2438,7 +2438,7 @@ async fn test_gitlab_get_change() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/merge_requests/7"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(single_mr_json))
         .mount(&server)
         .await;
@@ -2490,7 +2490,7 @@ async fn test_gitlab_create_change() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/merge_requests"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(created_mr_json))
         .mount(&server)
         .await;
@@ -2530,7 +2530,7 @@ async fn test_gitlab_merge_change() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/merge_requests/7"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "state": "opened",
             "iid": 7,
@@ -2545,7 +2545,7 @@ async fn test_gitlab_merge_change() {
         .and(path(
             "/projects/testgroup%2Fmy-project/merge_requests/7/merge",
         ))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "sha": "def456",
             "squash": true
@@ -2578,7 +2578,7 @@ async fn test_gitlab_comment_on_change() {
         .and(path(
             "/projects/testgroup%2Fmy-project/merge_requests/7/notes",
         ))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "id": 999,
             "body": "Nice work!"
@@ -2618,7 +2618,7 @@ async fn test_gitlab_list_change_comments() {
             "/projects/testgroup%2Fmy-project/merge_requests/7/notes",
         ))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(comments_json))
         .mount(&server)
         .await;
@@ -2642,7 +2642,7 @@ async fn test_gitlab_create_issue_with_labels() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/issues"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "id": 200,
             "iid": 6,
@@ -2684,7 +2684,7 @@ async fn test_gitlab_delete_wiki_page() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/testgroup%2Fmy-project/wikis/old-page"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -2710,7 +2710,7 @@ async fn test_gitlab_update_wiki_page() {
 
     Mock::given(method("PUT"))
         .and(path("/projects/testgroup%2Fmy-project/wikis/home"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "title": "Home",
             "slug": "home",
@@ -2745,7 +2745,7 @@ async fn test_gitlab_get_issue() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/issues/5"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 100,
             "iid": 5,
@@ -2778,7 +2778,7 @@ async fn test_gitlab_update_issue() {
 
     Mock::given(method("PUT"))
         .and(path("/projects/testgroup%2Fmy-project/issues/5"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 100,
             "iid": 5,
@@ -2813,7 +2813,7 @@ async fn test_gitlab_comment_on_issue() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/issues/5/notes"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "id": 999,
             "body": "Comment text"
@@ -2851,7 +2851,7 @@ async fn test_gitlab_list_issue_comments() {
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/issues/5/notes"))
         .and(query_param("per_page", "100"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(comments_json))
         .mount(&server)
         .await;
@@ -2875,7 +2875,7 @@ async fn test_gitlab_delete_release() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/testgroup%2Fmy-project/releases/v1.0.0"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -2899,7 +2899,7 @@ async fn test_gitlab_update_release_uses_tag() {
 
     Mock::given(method("PUT"))
         .and(path("/projects/testgroup%2Fmy-project/releases/v1.0.0"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(
             serde_json::json!({"description": "Updated notes"}),
         ))
@@ -2935,7 +2935,7 @@ async fn test_gitlab_fetch_release_by_tag() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/releases/v1.0.0"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "tag_name": "v1.0.0",
             "name": "Release 1.0.0",
@@ -2970,7 +2970,7 @@ async fn test_gitlab_cancel_pipeline() {
         .and(path(
             "/projects/testgroup%2Fmy-project/pipelines/101/cancel",
         ))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200))
         .mount(&server)
         .await;
@@ -2994,7 +2994,7 @@ async fn test_gitlab_delete_pipeline() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/testgroup%2Fmy-project/pipelines/200"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -3020,7 +3020,7 @@ async fn test_gitlab_test_webhook() {
         .and(path(
             "/projects/testgroup%2Fmy-project/hooks/42/test/push_events",
         ))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -3044,7 +3044,7 @@ async fn test_gitlab_delete_gpg_key() {
 
     Mock::given(method("DELETE"))
         .and(path("/user/gpg_keys/10"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -3068,7 +3068,7 @@ async fn test_gitlab_add_gpg_key() {
 
     Mock::given(method("POST"))
         .and(path("/user/gpg_keys"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "id": 10,
             "description": "My GPG Key",
@@ -3105,7 +3105,7 @@ async fn test_gitlab_list_deployments() {
 
     Mock::given(method("GET"))
         .and(query_param("environment", "production&blue"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {
                 "id": 1,
@@ -3149,7 +3149,7 @@ async fn test_gitlab_create_deployment() {
         .and(path(
             "/projects/testgroup%2Fmy-project/repository/commits/v1.0",
         ))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": "abc123"
         })))
@@ -3160,7 +3160,7 @@ async fn test_gitlab_create_deployment() {
         .and(path(
             "/projects/testgroup%2Fmy-project/repository/tags/v1.0",
         ))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "name": "v1.0"
         })))
@@ -3169,7 +3169,7 @@ async fn test_gitlab_create_deployment() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/deployments"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "environment": "staging",
             "sha": "abc123",
@@ -3276,7 +3276,7 @@ async fn test_gitlab_list_licenses() {
 
     Mock::given(method("GET"))
         .and(path("/templates/licenses"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {
                 "key": "mit",
@@ -3312,7 +3312,7 @@ async fn test_gitlab_get_license() {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "key": "mit",
             "name": "MIT License",
@@ -3349,7 +3349,7 @@ async fn test_gitlab_repo_license() {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 1,
             "name": "my-project",
@@ -3376,7 +3376,7 @@ async fn test_gitlab_sbom() {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             { "name": "pkg1", "version": "1.0" }
         ])))
@@ -3403,7 +3403,7 @@ async fn test_gitlab_review_dependencies() {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "diffs": [
                 { "new_path": "package.json", "new_file": true, "deleted_file": false, "diff": "" }
@@ -3438,7 +3438,7 @@ async fn test_gitlab_list_dependabot_alerts() {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             { "id": 1, "severity": "high" }
         ])))
@@ -3467,7 +3467,7 @@ async fn test_gitlab_list_codeql_alerts() {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             { "id": 2, "severity": "medium" }
         ])))
@@ -3494,7 +3494,7 @@ async fn test_gitlab_list_secret_scanning_alerts() {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             { "id": 3, "severity": "critical" }
         ])))
@@ -3523,7 +3523,7 @@ async fn test_gitlab_get_dependabot_alert() {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 5,
             "severity": "low"
@@ -3551,7 +3551,7 @@ async fn test_gitlab_list_attestations() {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
-        .and(header("PRIVATE-TOKEN", "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             { "id": 1, "name": "artifact1" }
         ])))
@@ -3574,8 +3574,6 @@ async fn test_gitlab_list_attestations() {
     assert!(result.is_ok());
 }
 
-const TOKEN_HEADER: &str = "PRIVATE-TOKEN";
-
 fn discussion_json() -> serde_json::Value {
     serde_json::json!({
         "id": 1, "iid": 1, "title": "Discussion 1",
@@ -3595,7 +3593,7 @@ async fn test_gitlab_raw_get() {
 
     Mock::given(method("GET"))
         .and(path("/some/endpoint"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"result": "ok"})))
         .mount(&server)
         .await;
@@ -3619,7 +3617,7 @@ async fn test_gitlab_raw_post() {
 
     Mock::given(method("POST"))
         .and(path("/some/endpoint"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(
             ResponseTemplate::new(201).set_body_json(serde_json::json!({"created": true})),
         )
@@ -3648,7 +3646,7 @@ async fn test_gitlab_raw_put() {
 
     Mock::given(method("PUT"))
         .and(path("/some/endpoint"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({"data": "replacement"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "updated": true
@@ -3678,7 +3676,7 @@ async fn test_gitlab_raw_patch() {
 
     Mock::given(method("PATCH"))
         .and(path("/some/endpoint"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({"data": "partial"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "updated": true
@@ -3708,7 +3706,7 @@ async fn test_gitlab_raw_delete() {
 
     Mock::given(method("DELETE"))
         .and(path("/some/endpoint"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(serde_json::json!({"deleted": true})),
         )
@@ -3734,7 +3732,7 @@ async fn test_gitlab_raw_delete_no_content() {
 
     Mock::given(method("DELETE"))
         .and(path("/some/endpoint"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -3760,7 +3758,7 @@ async fn test_gitlab_list_contents() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/repository/tree"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": "abc", "name": "README.md", "type": "blob", "path": "README.md"}
         ])))
@@ -3789,7 +3787,7 @@ async fn test_gitlab_list_contents_with_path() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/repository/tree"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": "def", "name": "main.rs", "type": "blob", "path": "src/main.rs"}
         ])))
@@ -3820,7 +3818,7 @@ async fn test_gitlab_file_contents() {
         .and(path(
             "/projects/testgroup%2Fmy-project/repository/files/src%2Fmain.rs",
         ))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "file_name": "main.rs", "file_path": "src/main.rs",
             "content": "fn main() {}", "encoding": "text", "ref": "main",
@@ -3855,7 +3853,7 @@ async fn test_gitlab_code_file_contents_decodes_base64() {
         ))
         .and(query_param("raw", "false"))
         .and(query_param("ref", "main"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "file_name": "main.rs",
             "file_path": "src/main.rs",
@@ -3893,7 +3891,7 @@ async fn test_gitlab_code_file_contents_defaults_to_head() {
         ))
         .and(query_param("raw", "false"))
         .and(query_param("ref", "HEAD"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "file_name": "README.md",
             "file_path": "README.md",
@@ -3930,7 +3928,7 @@ async fn test_gitlab_code_search_scopes_to_project() {
         .and(query_param("scope", "blobs"))
         .and(query_param("search", "main extension:rs"))
         .and(query_param("per_page", "10"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"path": "src/main.rs", "ref": "main", "project_id": 42}
         ])))
@@ -3963,7 +3961,7 @@ async fn test_gitlab_global_code_search_normalizes_repository() {
         .and(query_param("scope", "blobs"))
         .and(query_param("search", "main"))
         .and(query_param("per_page", "10"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"path": "src/main.rs", "ref": "main", "project_id": 42}
         ])))
@@ -3971,7 +3969,7 @@ async fn test_gitlab_global_code_search_normalizes_repository() {
         .await;
     Mock::given(method("GET"))
         .and(path("/projects/42"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 42,
             "path_with_namespace": "testgroup/my-project"
@@ -4007,7 +4005,7 @@ async fn test_gitlab_list_issue_templates() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/templates/issues"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"key": "Bug Report", "name": "Bug Report", "content": "## Bug"}
         ])))
@@ -4039,7 +4037,7 @@ async fn test_gitlab_list_issue_templates_empty() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/templates/Issues"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(404))
         .mount(&server)
         .await;
@@ -4068,7 +4066,7 @@ async fn test_gitlab_get_discussion() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/issues/1"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(discussion_json()))
         .mount(&server)
         .await;
@@ -4099,7 +4097,7 @@ async fn test_gitlab_create_discussion() {
 
     Mock::given(method("POST"))
         .and(path("/projects/testgroup%2Fmy-project/issues"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "id": 2, "iid": 2, "title": "New Discussion",
             "description": "Body here", "state": "opened",
@@ -4144,7 +4142,7 @@ async fn test_gitlab_get_run() {
 
     Mock::given(method("GET"))
         .and(path("/projects/testgroup%2Fmy-project/pipelines/100"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 100, "status": "success", "ref": "main"
         })))
@@ -4174,7 +4172,7 @@ async fn test_gitlab_list_reactions() {
 
     Mock::given(method("GET"))
         .and(path("/projects/org%2Frepo/issues/1/award_emoji"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": 1, "name": "thumbsup", "user": {"username": "alice"}, "created_at": "2024-01-01T00:00:00Z"}
         ])))
@@ -4203,7 +4201,7 @@ async fn test_gitlab_create_reaction() {
 
     Mock::given(method("POST"))
         .and(path("/projects/org%2Frepo/issues/1/award_emoji"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 5, "name": "thumbsup", "user": {"username": "bob"}, "created_at": "2024-01-01T00:00:00Z"
         })))
@@ -4234,7 +4232,7 @@ async fn test_gitlab_delete_reaction() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/org%2Frepo/issues/1/award_emoji/5"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -4260,7 +4258,7 @@ async fn test_gitlab_list_snippets() {
 
     Mock::given(method("GET"))
         .and(path("/snippets"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": 1, "title": "Test", "visibility": "internal", "web_url": "https://gitlab.com/snippets/1", "created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z", "file_name": "main.py"}
         ])))
@@ -4304,7 +4302,7 @@ async fn test_gitlab_get_snippet() {
 
     Mock::given(method("GET"))
         .and(path("/snippets/42"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(
             ResponseTemplate::new(200)
                 .set_body_json(serde_json::json!({"id": 42, "title": "Test"})),
@@ -4331,7 +4329,7 @@ async fn test_gitlab_create_snippet() {
 
     Mock::given(method("POST"))
         .and(path("/snippets"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "title": "My Snippet",
             "visibility": "public",
@@ -4369,7 +4367,7 @@ async fn test_gitlab_delete_snippet() {
 
     Mock::given(method("DELETE"))
         .and(path("/snippets/42"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -4393,7 +4391,7 @@ async fn test_gitlab_get_branch_protection() {
 
     Mock::given(method("GET"))
         .and(path("/projects/org%2Frepo/protected_branches/main"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
             serde_json::json!({"name": "main", "push_access_levels": [{"access_level": 40}]}),
         ))
@@ -4419,7 +4417,7 @@ async fn test_gitlab_protect_branch() {
 
     Mock::given(method("POST"))
         .and(path("/projects/org%2Frepo/protected_branches"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "name": "main",
             "push_access_level": 0,
@@ -4452,7 +4450,7 @@ async fn test_gitlab_unprotect_branch() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/org%2Frepo/protected_branches/main"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -4474,7 +4472,7 @@ async fn test_gitlab_list_tag_protection() {
 
     Mock::given(method("GET"))
         .and(path("/projects/org%2Frepo/protected_tags"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": 1, "name": "v*", "created_at": "2024-01-01T00:00:00Z"}
         ])))
@@ -4503,7 +4501,7 @@ async fn test_gitlab_create_tag_protection() {
 
     Mock::given(method("POST"))
         .and(path("/projects/org%2Frepo/protected_tags"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
             serde_json::json!({"id": 2, "name": "v*", "created_at": "2024-01-01T00:00:00Z"}),
         ))
@@ -4531,7 +4529,7 @@ async fn test_gitlab_delete_tag_protection() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/org%2Frepo/protected_tags/v%2A"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -4565,7 +4563,7 @@ async fn test_gitlab_list_packages() {
 
     Mock::given(method("GET"))
         .and(path("/projects/org%2Frepo/packages"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": 1, "name": "my-pkg", "package_type": "npm", "visibility": "public", "created_at": "2024-01-01T00:00:00Z", "updated_at": "2024-01-01T00:00:00Z"}
         ])))
@@ -4597,7 +4595,7 @@ async fn test_gitlab_get_package() {
 
     Mock::given(method("GET"))
         .and(path("/projects/org%2Frepo/packages"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": 2, "name": "my-pkg-old", "package_type": "npm"},
             {"id": 1, "name": "my-pkg", "package_type": "npm"}
@@ -4628,7 +4626,7 @@ async fn test_gitlab_list_milestones() {
         .and(path("/projects/org%2Frepo/milestones"))
         .and(query_param("state", "active"))
         .and(query_param("per_page", "100"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": 1, "title": "v1.0", "state": "active", "web_url": "https://gitlab.com/org/repo/-/milestones/1", "open_issues": 2, "closed_issues": 3}
         ])))
@@ -4659,7 +4657,7 @@ async fn test_gitlab_create_milestone() {
 
     Mock::given(method("POST"))
         .and(path("/projects/org%2Frepo/milestones"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 5, "title": "v2.0", "state": "active", "web_url": "https://gitlab.com/org/repo/-/milestones/5"
         })))
@@ -4688,7 +4686,7 @@ async fn test_gitlab_get_milestone() {
 
     Mock::given(method("GET"))
         .and(path("/projects/org%2Frepo/milestones/5"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 5, "title": "v2.0", "state": "active", "web_url": "https://gitlab.com/org/repo/-/milestones/5"
         })))
@@ -4714,7 +4712,7 @@ async fn test_gitlab_update_milestone() {
 
     Mock::given(method("PUT"))
         .and(path("/projects/org%2Frepo/milestones/5"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .and(body_json(serde_json::json!({
             "description": "Ready to ship",
             "due_date": "2026-08-01",
@@ -4758,7 +4756,7 @@ async fn test_gitlab_delete_milestone() {
 
     Mock::given(method("DELETE"))
         .and(path("/projects/org%2Frepo/milestones/5"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(204))
         .mount(&server)
         .await;
@@ -4812,7 +4810,7 @@ async fn snapshot_gitlab_milestone_normalization() {
 
     Mock::given(method("GET"))
         .and(path("/projects/org%2Frepo/milestones/5"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 5, "title": "v2.0", "state": "active",
             "web_url": "https://gitlab.com/org/repo/-/milestones/5",
@@ -4840,7 +4838,7 @@ async fn snapshot_gitlab_snippet_normalization() {
 
     Mock::given(method("GET"))
         .and(path("/snippets/42"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 42, "title": "My Snippet", "visibility": "internal",
             "web_url": "https://gitlab.com/snippets/42",
@@ -4871,7 +4869,7 @@ async fn snapshot_gitlab_tag_protection_normalization() {
 
     Mock::given(method("GET"))
         .and(path("/projects/org%2Frepo/protected_tags"))
-        .and(header(TOKEN_HEADER, "testtoken"))
+        .and(header("Authorization", "Bearer testtoken"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
             {"id": 1, "name": "v*", "created_at": "2024-01-01T00:00:00Z"},
             {"id": 2, "name": "release-*", "created_at": "2024-02-01T00:00:00Z"}
@@ -4889,4 +4887,50 @@ async fn snapshot_gitlab_tag_protection_normalization() {
     teardown_token();
 
     insta::assert_json_snapshot!("gitlab_tag_protection_normalized", tags);
+}
+
+#[tokio::test]
+#[serial]
+async fn a_redirect_to_another_server_gets_no_token() {
+    setup_token();
+
+    let gitlab = MockServer::start().await;
+    let storage = MockServer::start().await;
+
+    // Some servers send people to the storage that keeps their files.
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(302)
+                .insert_header("Location", format!("{}/file", storage.uri()).as_str()),
+        )
+        .mount(&gitlab)
+        .await;
+
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+        .mount(&storage)
+        .await;
+
+    let provider = GitLabProvider::with_base_url(&gitlab.uri());
+
+    provider
+        .repo_ops()
+        .unwrap()
+        .get_repo("group/project")
+        .await
+        .unwrap();
+
+    let first = &gitlab.received_requests().await.unwrap()[0];
+    let second = &storage.received_requests().await.unwrap()[0];
+
+    let has_token = |request: &wiremock::Request| {
+        let mut values = request.headers.values();
+
+        values.any(|value| value.to_str().unwrap().contains("testtoken"))
+    };
+
+    assert!(has_token(first));
+    assert!(!has_token(second));
+
+    teardown_token();
 }

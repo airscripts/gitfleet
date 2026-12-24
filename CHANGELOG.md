@@ -9,6 +9,8 @@ Semantic Versioning.
 
 - Updated dependencies to clear known security advisories in TLS, QUIC, JSON
   parsing, URL handling, and the library that seals repository secrets.
+- A GitLab token no longer follows a redirect to another host, such as the
+  storage that keeps the files of a server.
 
 ## [0.2.0] - 2026-09-13
 
