@@ -7,26 +7,50 @@ use gitfleet_providers::ProviderRegistry;
 
 use crate::app::App;
 
+struct ProfileProvider {
+    profile: String,
+    provider: Arc<dyn GitProvider>,
+}
+
 /// Returns the provider for a repository: that of the active profile, or that of the only profile
 /// for its server.
 fn provider_for(
     repository: &RepositoryRef,
     app: &App,
-) -> Result<Option<Arc<dyn GitProvider>>, GitfleetError> {
+) -> Result<Option<ProfileProvider>, GitfleetError> {
     if repository.provider == app.provider_id() && repository.host == app.provider_host() {
-        return app.shared_provider().map(Some);
+        return Ok(Some(ProfileProvider {
+            profile: app.profile_name().to_string(),
+            provider: app.shared_provider()?,
+        }));
     }
 
     let context =
         gitfleet_core::config::find_context_for_server(repository.provider, &repository.host)?;
 
-    match context {
-        Some(context) if context.token.is_some() => ProviderRegistry::with_context(&context)
-            .get_shared(context.provider)
-            .map(Some)
-            .map_err(GitfleetError::from),
-        _ => Ok(None),
-    }
+    let Some(context) = context.filter(|context| context.token.is_some()) else {
+        return Ok(None);
+    };
+
+    let provider = ProviderRegistry::with_context(&context).get_shared(context.provider)?;
+
+    Ok(Some(ProfileProvider {
+        profile: context.profile_name,
+        provider,
+    }))
+}
+
+fn confirmation(workspace: &str, count: usize, hosts: &[String]) -> String {
+    let noun = if count == 1 {
+        "repository"
+    } else {
+        "repositories"
+    };
+
+    format!(
+        "Archive {count} {noun} in workspace '{workspace}' on {}?",
+        hosts.join(", ")
+    )
 }
 
 pub async fn archive(name: &str, app: &App) -> Result<(), GitfleetError> {
@@ -48,24 +72,23 @@ pub async fn archive(name: &str, app: &App) -> Result<(), GitfleetError> {
     for repository in workspace.repositories {
         let target = format!("{}/{}", repository.namespace, repository.name);
 
-        let repository_provider = provider_for(&repository, app)?;
-        let is_skipped = repository_provider.is_none();
-
-        providers.push(repository_provider);
-
-        if is_skipped {
+        let Some(found) = provider_for(&repository, app)? else {
             has_partial_failure = true;
+            providers.push(None);
 
             results.push(serde_json::json!({
                 "repository": target,
                 "provider": repository.provider.to_string(),
                 "host": repository.host,
+                "profile": null,
                 "status": "skipped",
                 "reason": "Repository does not match the active provider profile, and there is no single other profile with a token for its server.",
             }));
 
             continue;
-        }
+        };
+
+        providers.push(Some(found.provider));
 
         if !hosts.contains(&repository.host) {
             hosts.push(repository.host.clone());
@@ -75,18 +98,20 @@ pub async fn archive(name: &str, app: &App) -> Result<(), GitfleetError> {
             "repository": target,
             "provider": repository.provider.to_string(),
             "host": repository.host,
+            "profile": found.profile,
             "status": if app.dry_run() { "would_archive" } else { "pending" },
         }));
     }
 
-    let has_pending_targets = results.iter().any(|result| result["status"] == "pending");
+    let pending_count = results
+        .iter()
+        .filter(|result| result["status"] == "pending")
+        .count();
+    let has_pending_targets = pending_count > 0;
 
     if !app.dry_run() && has_pending_targets {
         gitfleet_core::prompt::confirm_destructive(
-            &format!(
-                "Archive compatible repositories in workspace '{name}' on {}?",
-                hosts.join(", ")
-            ),
+            &confirmation(name, pending_count, &hosts),
             app.renderer().mode(),
             app.renderer().yes(),
         )?;

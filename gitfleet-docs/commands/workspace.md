@@ -40,11 +40,13 @@ the named profile is used.
 ## Safety Notes
 
 Use `--dry-run` before fleet mutations. `workspace archive` mutates repository
-state and requires confirmation or `--yes`.
+state and requires confirmation or `--yes`. The question names the number of
+repositories and their servers.
 
 ## JSON/Automation Notes
 
-Use `--json` for fleet reports and automation results.
+Use `--json` for fleet reports and automation results. Each result names the
+`profile` that is used for the repository, or `null` when it is skipped.
 
 ## Related Commands
 

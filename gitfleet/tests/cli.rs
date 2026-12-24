@@ -2090,6 +2090,30 @@ fn a_workspace_spans_all_providers_with_one_profile_for_each_server() {
     );
     assert_eq!(report["results"][3]["host"], "http://127.0.0.1:3000/git");
 
+    let profiles: Vec<_> = report["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|result| result["profile"].clone())
+        .collect();
+
+    assert_eq!(
+        serde_json::json!(profiles),
+        serde_json::json!(["p0", "p1", "p2", "p3", null])
+    );
+
+    Command::cargo_bin("gitfleet")
+        .unwrap()
+        .env("GITFLEET_HOME", home.path())
+        .env("GITFLEET_CREDENTIAL_STORE", "file")
+        .env_remove("GITFLEET_PROFILE")
+        .args(["workspace", "archive", "fleet", "--json"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "Archive 4 repositories in workspace 'fleet' on github.com, gitlab.com, codeberg.org",
+        ));
+
     let report = workspace_archive(home.path(), Some("p2"));
 
     assert_eq!(
