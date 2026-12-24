@@ -22,6 +22,8 @@ Semantic Versioning.
 
 ### Changed
 
+- An empty secret is an error for all providers, so `secret set NAME ''` and
+  `webhook create --secret ''` fail now.
 - `workspace archive` also archives repositories on the servers of other profiles,
   when exactly one profile fits a server, instead of skipping them. The question
   before it names the servers and the number of repositories, each result names its
@@ -35,7 +37,6 @@ Semantic Versioning.
 
 ### Fixed
 
-- `secret set` and `webhook create` refuse an empty secret.
 - Raw API requests refuse a path with backslashes, which could leave the API of the
   provider.
 - The repository of an SSH remote with a port, such as

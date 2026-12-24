@@ -32,7 +32,7 @@ clean_up() {
         docker volume rm "$name" > /dev/null 2>&1 || true
     done
 
-    rm -rf "$work"
+    rm -rf "${work:?}"
 }
 
 trap clean_up EXIT
@@ -526,6 +526,19 @@ check_rules() {
     check "the pattern is still in effect" '.effective_branch_protection_name == "release/*"' \
         api get --endpoint /repos/gf/rest/branches/release%2F1
 
+    check "a narrower pattern says that the older rule wins" '.note | contains("older rule")' \
+        policy branch-protection set 'release/1*' --repo gf/rest
+    check "the older rule does win" '.effective_branch_protection_name == "release/*"' \
+        api get --endpoint /repos/gf/rest/branches/release%2F1
+    check "the narrower rule is deleted" '.' \
+        policy branch-protection delete 'release/1*' --repo gf/rest --yes
+
+    "$gitfleet" repo create empty --json > /dev/null
+    refuse "a branch of an empty repository needs a pattern" "a pattern such as 'main*'" \
+        policy branch-protection set main --repo gf/empty
+    check "a pattern protects it" '.rule_name == "main*"' \
+        policy branch-protection set 'main*' --repo gf/empty
+
     refuse "a rule is not deleted without a yes" "--yes" \
         policy branch-protection delete main --repo gf/rest
     check "a rule is deleted" '.' policy branch-protection delete main --repo gf/rest --yes
@@ -576,6 +589,10 @@ check_wiki() {
         wiki edit a-b --content edited --repo gf/rest
     check "its neighbour keeps its text" '.content == "space"' wiki view "a b" --repo gf/rest
     check "only the named page is deleted" '.' wiki delete a-b --repo gf/rest --yes
+    refuse "deleting it again does not reach the neighbour" "wiki page 'a b'" \
+        wiki delete a-b --repo gf/rest --yes
+    refuse "nor does an edit" "wiki page 'a b'" \
+        wiki edit a-b --content Other --repo gf/rest
     check "its neighbour is still there" 'map(.title) | sort == ["Home", "a b"]' \
         wiki list --repo gf/rest
     check "its neighbour is found by its path" '.title == "a b"' wiki view a-b --repo gf/rest
