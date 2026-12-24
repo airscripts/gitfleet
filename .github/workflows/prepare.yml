@@ -17,6 +17,9 @@ on:
       tag:
         value: ${{ jobs.cli.outputs.tag }}
 
+      commit:
+        value: ${{ jobs.cli.outputs.commit }}
+
 permissions:
   contents: read
 
@@ -27,26 +30,30 @@ jobs:
     timeout-minutes: 10
 
     outputs:
-      version: ${{ steps.version.outputs.version }}
-      prerelease: ${{ steps.version.outputs.prerelease }}
-      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+      tag: ${{ steps.tag.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
 
     steps:
-      - uses: actions/checkout@v7
-        name: Checkout Code
+      - id: tag
+        name: Validate Release Tag
 
-        with:
-          ref: ${{ inputs.tag }}
+        env:
+          RAW_TAG: ${{ inputs.tag }}
 
-      - id: version
         run: |
           set -euo pipefail
 
-          raw_tag="${{ inputs.tag }}"
-          tag="${raw_tag#refs/tags/}"
-          version="${tag#v}"
+          tag="${RAW_TAG#refs/tags/}"
+          pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$'
 
-          bash gitfleet-scripts/release-notes.sh "$tag" release-notes.md
+          if [[ ! "$tag" =~ $pattern ]]; then
+            echo "release tag must be vX.Y.Z or vX.Y.Z-rc.N" >&2
+            exit 1
+          fi
+
+          version="${tag#v}"
 
           prerelease=false
           if [[ "$version" == *-* ]]; then
@@ -59,14 +66,41 @@ jobs:
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
 
-          echo "Prepared release $tag"
+      # The full history is needed to prove that the tagged commit is on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout Code
 
-        name: Validate Release Version
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/upload-artifact@v7
+      - id: release
+        name: Validate Release Commit
+
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+
+        run: |
+          set -euo pipefail
+
+          commit="$(git rev-parse --verify 'HEAD^{commit}')"
+          main="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
+
+          if ! git merge-base --is-ancestor "$commit" "$main"; then
+            echo "release tag $TAG points at $commit, which is not on main" >&2
+            exit 1
+          fi
+
+          bash gitfleet-scripts/release-notes.sh "$TAG" release-notes.md
+
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Prepared release $TAG at $commit"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         name: Upload Release Notes
 
         with:
-          name: gitfleet-release-notes-${{ steps.version.outputs.version }}
+          name: gitfleet-release-notes-${{ steps.tag.outputs.version }}
           path: release-notes.md
           if-no-files-found: error
