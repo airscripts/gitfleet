@@ -392,6 +392,16 @@ async fn the_reason_of_the_server_is_shown_but_not_trusted() {
             " (bad[31m token [redacted])",
         ),
         (403, json!({ "message": "test\u{7}token" }), " ([redacted])"),
+        (
+            403,
+            json!({ "message": "bad TESTTOKEN" }),
+            " (bad [redacted])",
+        ),
+        (
+            403,
+            json!({ "message": "bad Basic dXNlcjp0ZXN0dG9rZW4=" }),
+            " (bad Basic [redacted])",
+        ),
         (403, json!({ "message": "" }), ""),
         (403, json!({ "error": "other shape" }), ""),
         (409, json!("no object"), ""),

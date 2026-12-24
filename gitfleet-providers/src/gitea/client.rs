@@ -352,7 +352,7 @@ fn printable_reason(message: &str, token: Option<&str>) -> String {
         .collect();
 
     if let Some(token) = token.filter(|token| !token.is_empty()) {
-        visible = visible.replace(token, "[redacted]");
+        visible = super::redaction::redact(&visible, token);
     }
 
     visible.trim().chars().take(MAX_REASON_LENGTH).collect()
