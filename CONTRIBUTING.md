@@ -54,6 +54,13 @@ the real GitHub and GitLab APIs. They require an explicit token and test
 repository for the active provider, and clean up mutations during teardown.
 Run them only against a dedicated test repository.
 
+Forgejo and Gitea run locally instead. With Docker, this starts both on
+`127.0.0.1`, runs the built program against them, and removes them again:
+
+```bash
+gitfleet-scripts/test-gitea.sh target/debug/gitfleet
+```
+
 The static homepage in `gitfleet-site/` has its own Node.js gate:
 
 ```bash
