@@ -20,16 +20,19 @@ against an endpoint Gitfleet does not wrap.
 Know which provider profile is active and read the provider endpoint
 documentation for the route you are calling. `api` does not normalize responses
 into Gitfleet DTOs, so scripts should expect provider-specific JSON. For
-mutating requests, prepare the body file and use `--dry-run` when checking the
+mutating requests, prepare the body and use `--dry-run` when checking the
 request shape.
 
 ## Common Commands
 
-- `gitfleet api get /user`
-- `gitfleet api post /repos/owner/repository/dispatches --body payload.json --dry-run`
-- `gitfleet api put /path --body payload.json`
-- `gitfleet api patch /path --body payload.json`
-- `gitfleet api delete /path --yes`
+- `gitfleet api get --endpoint /user`
+- `gitfleet api post --endpoint /repos/owner/repository/dispatches --body "$(cat payload.json)" --dry-run`
+- `gitfleet api put --endpoint /path --body '{"name":"value"}' --yes`
+- `gitfleet api patch --endpoint /path --body "$(cat payload.json)" --yes`
+- `gitfleet api delete --endpoint /path --yes`
+
+`--body` takes the JSON itself, not the name of a file. Other users of a machine can see it, so
+keep secrets out of it.
 
 ## Provider Support
 
