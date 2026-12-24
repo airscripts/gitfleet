@@ -73,9 +73,10 @@ pub async fn view_workflow(
             &[
                 (
                     "ID",
-                    data.get("id")
-                        .and_then(|v| v.as_u64())
-                        .map_or_else(String::new, |n| n.to_string()),
+                    // Gitea identifies a definition by the name of its file.
+                    data.get("id").map_or_else(String::new, |id| {
+                        id.as_str().map_or_else(|| id.to_string(), str::to_string)
+                    }),
                 ),
                 (
                     "Name",

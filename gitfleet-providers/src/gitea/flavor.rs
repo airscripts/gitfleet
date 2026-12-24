@@ -47,6 +47,34 @@ impl Flavor {
         }
     }
 
+    /// Forgejo runs a workflow by the name of its file, but has no list of them.
+    pub fn require_workflow_list(self) -> Result<(), GitfleetError> {
+        match self {
+            Flavor::Gitea => Ok(()),
+            Flavor::Forgejo => Err(self.unsupported("reading pipeline definitions")),
+        }
+    }
+
+    pub fn require_repository_license(self) -> Result<(), GitfleetError> {
+        match self {
+            Flavor::Gitea => Ok(()),
+            Flavor::Forgejo => Err(self.unsupported("the license of a repository")),
+        }
+    }
+
+    /// Whether secrets have a description next to their value.
+    pub const fn describes_secrets(self) -> bool {
+        matches!(self, Flavor::Gitea)
+    }
+
+    /// The setting that makes a protected branch hold for administrators too.
+    pub const fn admin_rule_field(self) -> &'static str {
+        match self {
+            Flavor::Forgejo => "apply_to_admins",
+            Flavor::Gitea => "block_admin_merge_override",
+        }
+    }
+
     /// Only Forgejo sorts found issues, and only by names that include the direction, such as
     /// `latest` and `oldest`.
     pub fn issue_search_order<'a>(

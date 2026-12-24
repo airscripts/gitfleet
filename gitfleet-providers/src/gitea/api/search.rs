@@ -154,7 +154,7 @@ impl SearchOps for ProviderClient {
 
         let found = self
             .get_wrapped_slice(&endpoint, limit, page, |found: FoundRepositories| {
-                found.data
+                (found.data, None)
             })
             .await?;
 

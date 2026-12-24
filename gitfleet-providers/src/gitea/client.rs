@@ -1,5 +1,5 @@
 use gitfleet_core::constants::{DEFAULT_PER_PAGE, MAX_PAGINATION_ITEMS, MAX_PAGINATION_PAGES};
-use gitfleet_core::errors::{AuthError, GitfleetError, TokenRequiredError};
+use gitfleet_core::errors::{AuthError, GitfleetError, TokenRequiredError, UnprocessableError};
 use gitfleet_core::provider::ProviderId;
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, LINK, LOCATION};
 use reqwest::{Client, Method, Response, StatusCode};
@@ -81,7 +81,7 @@ impl ProviderClient {
     }
 
     pub async fn get_public(&self, endpoint: &str) -> Result<Response, GitfleetError> {
-        self.send(Method::GET, endpoint, None).await
+        self.send(Method::GET, endpoint, None, "").await
     }
 
     pub async fn request(
@@ -90,9 +90,20 @@ impl ProviderClient {
         endpoint: &str,
         body: Option<serde_json::Value>,
     ) -> Result<Response, GitfleetError> {
+        self.request_with_secret(method, endpoint, body, "").await
+    }
+
+    /// Like `request`, for a body that holds a secret, which an error must not repeat.
+    pub async fn request_with_secret(
+        &self,
+        method: Method,
+        endpoint: &str,
+        body: Option<serde_json::Value>,
+        secret: &str,
+    ) -> Result<Response, GitfleetError> {
         self.require_token()?;
 
-        self.send(method, endpoint, body).await
+        self.send(method, endpoint, body, secret).await
     }
 
     pub async fn request_json<T: serde::de::DeserializeOwned>(
@@ -110,14 +121,23 @@ impl ProviderClient {
         &self,
         endpoint: &str,
     ) -> Result<Vec<T>, GitfleetError> {
+        self.get_all_wrapped(endpoint, |items: Vec<T>| (items, None))
+            .await
+    }
+
+    /// Like `get_all`, for an answer that holds its list inside an object. `unwrap` returns the
+    /// list, and the total where the object has it.
+    pub async fn get_all_wrapped<W: serde::de::DeserializeOwned, T>(
+        &self,
+        endpoint: &str,
+        unwrap: fn(W) -> (Vec<T>, Option<usize>),
+    ) -> Result<Vec<T>, GitfleetError> {
         self.require_token()?;
 
         let mut all_items = Vec::new();
 
         for number in 1..=MAX_PAGINATION_PAGES as usize {
-            let page = self
-                .get_page(endpoint, number, PAGE_SIZE, |items: Vec<T>| items)
-                .await?;
+            let page = self.get_page(endpoint, number, PAGE_SIZE, unwrap).await?;
             let has_more = page.has_more(all_items.len() + page.items.len());
 
             if all_items.len().saturating_add(page.items.len()) > MAX_PAGINATION_ITEMS {
@@ -145,17 +165,17 @@ impl ProviderClient {
         limit: u32,
         page: Option<u32>,
     ) -> Result<Slice<T>, GitfleetError> {
-        self.get_wrapped_slice(endpoint, limit, page, |items: Vec<T>| items)
+        self.get_wrapped_slice(endpoint, limit, page, |items: Vec<T>| (items, None))
             .await
     }
 
-    /// Like `get_slice`, for an answer that holds its list inside an object.
+    /// Like `get_slice`, with an `unwrap` as for `get_all_wrapped`.
     pub async fn get_wrapped_slice<W: serde::de::DeserializeOwned, T>(
         &self,
         endpoint: &str,
         limit: u32,
         page: Option<u32>,
-        unwrap: fn(W) -> Vec<T>,
+        unwrap: fn(W) -> (Vec<T>, Option<usize>),
     ) -> Result<Slice<T>, GitfleetError> {
         self.require_token()?;
 
@@ -212,12 +232,12 @@ impl ProviderClient {
         endpoint: &str,
         number: usize,
         size: usize,
-        unwrap: fn(W) -> Vec<T>,
+        unwrap: fn(W) -> (Vec<T>, Option<usize>),
     ) -> Result<Page<T>, GitfleetError> {
         let separator = if endpoint.contains('?') { '&' } else { '?' };
         let endpoint = format!("{endpoint}{separator}page={number}&limit={size}");
 
-        let response = self.send(Method::GET, &endpoint, None).await?;
+        let response = self.send(Method::GET, &endpoint, None, "").await?;
 
         let total = response
             .headers()
@@ -236,9 +256,11 @@ impl ProviderClient {
         // An empty list is null in some answers.
         let list: Option<W> = crate::parse_json(response).await?;
 
+        let (items, total_inside) = list.map(unwrap).unwrap_or_default();
+
         Ok(Page {
-            items: list.map(unwrap).unwrap_or_default(),
-            total,
+            items,
+            total: total.or(total_inside),
             has_next_link,
         })
     }
@@ -259,6 +281,7 @@ impl ProviderClient {
         method: Method,
         endpoint: &str,
         body: Option<serde_json::Value>,
+        secret: &str,
     ) -> Result<Response, GitfleetError> {
         crate::validate_relative_endpoint(endpoint)?;
 
@@ -287,7 +310,7 @@ impl ProviderClient {
             }
 
             let Some(target) = redirect_target(&url, &method, &response)? else {
-                return Err(self.refusal(response).await);
+                return Err(self.refusal(response, secret).await);
             };
 
             url = target;
@@ -298,23 +321,39 @@ impl ProviderClient {
 
     /// Forgejo and Gitea give the reason only in the answer, such as a missing scope or a branch that
     /// cannot be merged.
-    async fn refusal(&self, response: Response) -> GitfleetError {
+    async fn refusal(&self, response: Response, secret: &str) -> GitfleetError {
         let error = crate::transport::refusal(&response, self.token.is_some(), LIMIT_PREFIX);
 
-        let GitfleetError::Other(description) = error else {
+        if !matches!(
+            error,
+            GitfleetError::Other(_) | GitfleetError::Unprocessable(_)
+        ) {
             return error;
-        };
+        }
 
         let reason = crate::parse_json::<ServerError>(response)
             .await
-            .map(|error| printable_reason(&error.message, self.token.as_deref()))
+            .map(|error| {
+                let hidden = self
+                    .token
+                    .as_deref()
+                    .into_iter()
+                    .chain(secret.split_whitespace());
+
+                printable_reason(&error.message, hidden)
+            })
             .unwrap_or_default();
 
         if reason.is_empty() {
-            return GitfleetError::Other(description);
+            return error;
         }
 
-        GitfleetError::Other(format!("{description} ({reason})"))
+        let explained = format!("{error} ({reason})");
+
+        match error {
+            GitfleetError::Unprocessable(_) => UnprocessableError::new(explained).into(),
+            _ => GitfleetError::Other(explained),
+        }
     }
 
     fn headers(&self) -> Result<HeaderMap, GitfleetError> {
@@ -335,8 +374,8 @@ impl ProviderClient {
 }
 
 /// The server chooses this text, so it is kept from filling or controlling the terminal, and from
-/// repeating the token.
-fn printable_reason(message: &str, token: Option<&str>) -> String {
+/// repeating the token or another secret.
+fn printable_reason<'a>(message: &str, hidden: impl Iterator<Item = &'a str>) -> String {
     let is_invisible = |character: char| {
         character.is_control()
             || matches!(character, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
@@ -354,8 +393,8 @@ fn printable_reason(message: &str, token: Option<&str>) -> String {
         })
         .collect();
 
-    if let Some(token) = token.filter(|token| !token.is_empty()) {
-        visible = super::redaction::redact(&visible, token);
+    for secret in hidden.filter(|secret| !secret.is_empty()) {
+        visible = super::redaction::redact(&visible, secret);
     }
 
     visible.trim().chars().take(MAX_REASON_LENGTH).collect()
