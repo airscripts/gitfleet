@@ -604,8 +604,20 @@ async fn a_new_branch_rule_holds_for_administrators() {
         (Flavor::Forgejo, "apply_to_admins"),
         (Flavor::Gitea, "block_admin_merge_override"),
     ] {
-        for rule in ["main", "release/*"] {
+        for (rule, others, has_note) in [
+            ("main", json!([{ "rule_name": "other" }]), false),
+            ("release/*", json!([]), false),
+            ("release/1*", json!([{ "rule_name": "release/*" }]), true),
+        ] {
             let server = MockServer::start().await;
+
+            answer(
+                &server,
+                "GET",
+                &format!("{REPO}/branch_protections"),
+                ok(others),
+            )
+            .await;
 
             // A pattern has no branch to look up.
             answer(
@@ -634,6 +646,7 @@ async fn a_new_branch_rule_holds_for_administrators() {
                 .unwrap();
 
             assert!(created.get("changed").is_none());
+            assert_eq!(created.get("note").is_some(), has_note, "{rule}");
         }
     }
 }
@@ -701,7 +714,7 @@ async fn a_branch_that_cannot_be_checked_gets_no_rule() {
     let ops = provider.policy_ops().unwrap();
 
     for (name, reason) in [
-        ("mian", "'mian' was not found"),
+        ("mian", "a pattern such as 'mian*'"),
         ("MAIN", "'MAIN' was not found"),
         ("hidden", "may not see"),
     ] {
@@ -1036,6 +1049,57 @@ async fn a_similar_wiki_page_is_not_touched() {
     }
 }
 
+/// As when `wiki delete a-b` runs again after it deleted the page `a-b`.
+#[tokio::test]
+async fn a_change_does_not_reach_another_wiki_page_through_its_path() {
+    let server = MockServer::start().await;
+
+    answer(
+        &server,
+        "GET",
+        &format!("{REPO}/wiki/pages"),
+        ok(json!([
+            page("a b", "a-b"),
+            page("twice", "first"),
+            page("twice", "second")
+        ])),
+    )
+    .await;
+    answer(
+        &server,
+        "GET",
+        &format!("{REPO}/wiki/page/second"),
+        ok(page("twice", "second")),
+    )
+    .await;
+    answer(
+        &server,
+        "DELETE",
+        &format!("{REPO}/wiki/page/second"),
+        done(),
+    )
+    .await;
+
+    let provider = provider(Flavor::Gitea, &server);
+    let ops = provider.wiki_ops().unwrap();
+
+    for error in [
+        ops.delete_wiki_page("org/repo", "a-b").await.unwrap_err(),
+        ops.update_wiki_page("org/repo", "a-b", "new")
+            .await
+            .unwrap_err(),
+    ] {
+        assert!(error.to_string().contains("the wiki page 'a b'"), "{error}");
+    }
+
+    assert!(changes(&server).await.is_empty());
+
+    // Only the path tells these two apart.
+    ops.delete_wiki_page("org/repo", "second").await.unwrap();
+
+    assert_eq!(changes(&server).await, ["DELETE"]);
+}
+
 #[tokio::test]
 async fn a_wiki_page_that_does_not_exist_is_not_created_by_an_edit() {
     let server = MockServer::start().await;
@@ -1092,14 +1156,21 @@ async fn a_wiki_page_is_found_by_the_path_in_the_list() {
     let provider = provider(Flavor::Gitea, &server);
     let ops = provider.wiki_ops().unwrap();
 
-    for name in ["Guides/How To-Do?", "Guides%2FHow+To-Do%3F.-"] {
-        ops.delete_wiki_page("org/repo", name).await.unwrap();
-    }
+    let viewed = ops
+        .get_wiki_page("org/repo", "Guides%2FHow+To-Do%3F.-")
+        .await
+        .unwrap();
+
+    assert_eq!(viewed.page.title, "Guides/How To-Do?");
+
+    ops.delete_wiki_page("org/repo", "Guides/How To-Do?")
+        .await
+        .unwrap();
 
     let trap = ops.delete_wiki_page("org/repo", "Trap").await.unwrap_err();
 
     assert!(trap.to_string().contains("cannot be used"), "{trap}");
-    assert_eq!(changes(&server).await, ["DELETE", "DELETE"]);
+    assert_eq!(changes(&server).await, ["DELETE"]);
 }
 
 #[tokio::test]

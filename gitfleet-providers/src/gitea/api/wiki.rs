@@ -23,6 +23,12 @@ struct WirePageContent {
     content_base64: String,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Purpose {
+    Read,
+    Change,
+}
+
 impl WirePage {
     fn normalized(self) -> WikiPage {
         WikiPage {
@@ -77,7 +83,15 @@ impl ProviderClient {
 
     /// Finds a page by its exact title, or else by the path that `wiki list` shows. The server also
     /// answers for a similar name, such as `a b` for `a-b`, and that would be the wrong page.
-    async fn wiki_page(&self, repo: &str, page: &str) -> Result<WirePageContent, GitfleetError> {
+    ///
+    /// The path of one page can be the title of another. After that one is gone, a repeated change
+    /// would reach the first, so a change takes a path only where the title is not enough.
+    async fn wiki_page(
+        &self,
+        repo: &str,
+        page: &str,
+        purpose: Purpose,
+    ) -> Result<WirePageContent, GitfleetError> {
         let pages = self.wiki_pages(repo).await?;
 
         let with_title: Vec<_> = pages.iter().filter(|listed| listed.title == page).collect();
@@ -103,6 +117,19 @@ impl ProviderClient {
                 "Wiki page '{page}' was not found."
             )))
         })?;
+
+        let has_own_title = pages
+            .iter()
+            .filter(|listed| listed.title == found.title)
+            .count()
+            == 1;
+
+        if purpose == Purpose::Change && found.title != page && has_own_title {
+            return Err(GitfleetError::from(UnprocessableError::new(format!(
+                "'{page}' is the path of the wiki page '{}'. Use its title to change it.",
+                found.title
+            ))));
+        }
 
         self.request_json(Method::GET, &found.endpoint(repo)?, None)
             .await
@@ -131,7 +158,9 @@ impl WikiOps for ProviderClient {
         repo: &str,
         page: &str,
     ) -> Result<WikiPageContent, GitfleetError> {
-        self.wiki_page(repo, page).await?.normalized()
+        self.wiki_page(repo, page, Purpose::Read)
+            .await?
+            .normalized()
     }
 
     async fn create_wiki_page(
@@ -160,7 +189,7 @@ impl WikiOps for ProviderClient {
         page: &str,
         content: &str,
     ) -> Result<WikiPageContent, GitfleetError> {
-        let current = self.wiki_page(repo, page).await?.page;
+        let current = self.wiki_page(repo, page, Purpose::Change).await?.page;
 
         let body = serde_json::json!({
             "title": current.title,
@@ -175,7 +204,7 @@ impl WikiOps for ProviderClient {
     }
 
     async fn delete_wiki_page(&self, repo: &str, page: &str) -> Result<(), GitfleetError> {
-        let current = self.wiki_page(repo, page).await?.page;
+        let current = self.wiki_page(repo, page, Purpose::Change).await?.page;
 
         self.request(Method::DELETE, &current.endpoint(repo)?, None)
             .await?;

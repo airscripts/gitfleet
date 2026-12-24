@@ -143,6 +143,10 @@ async fn run_branch_protection(
                     "Branch protection set",
                     &format!("Protection enabled for branch '{branch}'"),
                 );
+
+                if let Some(note) = data["note"].as_str() {
+                    app.renderer().write_value(note);
+                }
             }
 
             Ok(())

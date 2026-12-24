@@ -48,7 +48,7 @@ impl ProviderClient {
     ) -> Result<Option<serde_json::Value>, GitfleetError> {
         let missing = || {
             GitfleetError::from(NotFoundError::new(format!(
-                "Branch '{branch}' was not found in {repo}. Nothing was changed."
+                "Branch '{branch}' was not found in {repo}. Nothing was changed. For a branch that does not exist yet, use a pattern such as '{branch}*'."
             )))
         };
 
@@ -143,16 +143,31 @@ impl PolicyOps for ProviderClient {
             return Ok(rule);
         }
 
+        // Between rules that cover the same branch, the servers prefer exact names and older ones.
+        let has_other_rules = is_pattern(branch)
+            && !self
+                .get_all::<serde_json::Value>(&repo_path(repo, &["branch_protections"]))
+                .await?
+                .is_empty();
+
         // Without `enable_push`, changes reach the branch only through a merge.
         let mut body = serde_json::json!({ "rule_name": branch });
         body[self.flavor().admin_rule_field()] = input["enforce_admins"].clone();
 
-        self.request_json(
-            Method::POST,
-            &repo_path(repo, &["branch_protections"]),
-            Some(body),
-        )
-        .await
+        let mut rule: serde_json::Value = self
+            .request_json(
+                Method::POST,
+                &repo_path(repo, &["branch_protections"]),
+                Some(body),
+            )
+            .await?;
+
+        if has_other_rules {
+            rule["note"] =
+                "An older rule stays in effect for the branches that it covers too.".into();
+        }
+
+        Ok(rule)
     }
 
     async fn unprotect_branch(&self, repo: &str, branch: &str) -> Result<(), GitfleetError> {
