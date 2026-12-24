@@ -280,8 +280,9 @@ fn github_protection_settings(protection: &serde_json::Value) -> Vec<(&'static s
     ]
 }
 
+/// The words of a server cannot hide or recolor the settings around them.
 fn text(value: &serde_json::Value) -> String {
-    value.as_str().unwrap_or_default().to_string()
+    gitfleet_core::output::plain(value.as_str().unwrap_or_default())
 }
 
 fn yes_or_no(value: bool) -> String {
@@ -683,6 +684,21 @@ mod tests {
         .await;
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn the_name_of_a_rule_cannot_hide_the_settings_below_it() {
+        let rule = rule_settings(&serde_json::json!({ "rule_name": "main\u{1b}[8m\u{7}" }));
+
+        assert!(!rule[0].1.contains('\u{1b}'));
+        assert!(!rule[0].1.contains('\u{7}'));
+
+        let gitlab = rule_settings(&serde_json::json!({
+            "name": "main\u{1b}[8m",
+            "push_access_levels": [{ "access_level_description": "No one\u{1b}[8m" }],
+        }));
+
+        assert!(gitlab.iter().all(|(_, value)| !value.contains('\u{1b}')));
     }
 
     #[test]

@@ -111,9 +111,10 @@ pub async fn run(cmd: DevCommand, app: &App) -> Result<(), GitfleetError> {
                 app.renderer().yes() || yes,
             )?;
 
-            let repo_str = crate::repo_util::resolve_repo(&None)?;
+            // A codespace is found by its name alone, so the folder this runs in says nothing.
+            let no_repository = "";
 
-            ops.delete_codespace(&repo_str, &id).await?;
+            ops.delete_codespace(no_repository, &id).await?;
 
             app.renderer().render_success_box("Codespace deleted", &id);
 

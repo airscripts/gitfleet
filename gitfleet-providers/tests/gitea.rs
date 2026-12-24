@@ -733,6 +733,15 @@ async fn a_raw_change_may_answer_without_content() {
     assert_eq!(done.unwrap()["status"], "done");
     assert_eq!(deleted.unwrap()["status"], "deleted");
 
+    // Gitea answers a merge with status 200 and nothing else.
+    let merge = "/api/v1/repos/org/repo/pulls/1/merge";
+
+    answer(&server, "POST", merge, ResponseTemplate::new(200)).await;
+
+    let merged = raw.raw_post("/repos/org/repo/pulls/1/merge", json!({}));
+
+    assert_eq!(merged.await.unwrap()["status"], "done");
+
     for endpoint in ["/../../admin", "/..\\..\\..\\admin"] {
         let escape = raw.raw_get(endpoint).await.unwrap_err();
 

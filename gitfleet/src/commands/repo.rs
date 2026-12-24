@@ -334,6 +334,16 @@ pub async fn run(cmd: RepoCommand, app: &App) -> Result<(), GitfleetError> {
             }
 
             if let Some(vis) = visibility {
+                // Going public shows the whole history to everyone, and cannot be taken back
+                // once somebody has read or copied it.
+                if vis.eq_ignore_ascii_case("public") {
+                    gitfleet_core::prompt::confirm_destructive(
+                        &format!("Make {repository} public? Everyone will see its whole history."),
+                        app.renderer().mode(),
+                        app.renderer().yes(),
+                    )?;
+                }
+
                 update["visibility"] = serde_json::json!(vis);
             }
 

@@ -7,8 +7,6 @@ Semantic Versioning.
 
 ### Added
 
-- Added `install.sh` and `install.ps1`, which install or update Gitfleet on
-  Linux, macOS, and Windows after checking the checksum.
 - Added Forgejo and Gitea as providers, with `codeberg.org` and `gitea.com` as
   their default hosts and any other server through `--host`, including a port, a
   path, and plain HTTP when it is written out. They support repositories, labels,
@@ -32,8 +30,20 @@ Semantic Versioning.
   or a host, so that a token variable is enough for GitLab, Forgejo, and Gitea.
 - The provider of the current folder is looked up in the profiles before the public
   hosts, and an unknown host says how to add a profile.
-- The Linux binaries run on glibc 2.28 and newer, such as Debian 10 and Ubuntu
-  20.04, instead of needing glibc 2.39.
+
+- **Behavior change:** a command run in a folder whose `origin` is on another host than
+  the active profile is refused between GitHub and GitLab too, and says how to switch or
+  to name the repository with `--repo`.
+- **Behavior change:** `gitfleet repo edit --visibility public` asks for confirmation,
+  or needs `--yes` in scripts.
+- **Behavior change:** an unknown `--role` for GitLab is an error that lists the roles,
+  instead of granting the developer role.
+- **Behavior change:** `gitfleet variable list` and `get` leave out the value of a masked
+  or hidden GitLab variable.
+- `gitfleet-scripts/clean.sh` shows what it removes and asks first, or needs `--yes`.
+- A release is built only from a tag of the form `vX.Y.Z` or `vX.Y.Z-rc.N` whose commit
+  is on `main` or on a release branch named `X.Y`, and a release that already has files
+  is not published again.
 
 ### Fixed
 
@@ -47,6 +57,16 @@ Semantic Versioning.
   and `change merge` stop with exit code 3, because a preview of them would be a guess.
   Previews fail where the command would fail before its change, such as for a missing
   target. Those of raw requests no longer show the values in the body and the query.
+- Lists of organization members, teams, team members, SSH and GPG keys on GitHub, and of
+  group members and variables on GitLab, hold every entry and not only the first page.
+- Raw `POST`, `PUT`, and `PATCH` requests that the provider answers without a body
+  succeed instead of reporting a failure after the change was made.
+- A token saved in the credentials file is kept when the store changes to the system
+  keyring, and using the file store no longer removes tokens from the keyring. A logout
+  under the file store therefore leaves a keyring entry of the same profile name alone.
+- Identifiers of gists, codespaces, and snippets are encoded in the request path.
+- The playbooks work in a private temporary folder and a throwaway configuration, so
+  they no longer touch the real profiles.
 - Raw API requests refuse a path with backslashes, which could leave the API of the
   provider.
 - The repository of an SSH remote with a port, such as
@@ -55,10 +75,36 @@ Semantic Versioning.
 
 ### Security
 
+- Control characters in text from a provider, such as a title or an error message, are
+  replaced before printing, so they cannot move the cursor, rename the window, or write
+  to the clipboard of a terminal.
+- `gitfleet repo clone --all` skips a repository whose name is not a plain folder name,
+  and passes the address to Git after `--`.
+- `gitfleet auth status` shows at most a quarter of a token, and none of a short one.
+- The site sends security headers and a content security policy.
+- Workflows pin every action to a commit, keep no credentials after checkout, and give
+  each job only the access that it needs.
 - `gitfleet git-credential` compares the scheme that Git asks for, so an
   unencrypted remote no longer receives the token of an HTTPS server.
+
+## [0.2.1] - 2026-12-24
+
+### Added
+
+- Added `install.sh` and `install.ps1`, which install or update Gitfleet on
+  Linux, macOS, and Windows after checking the checksum.
+
+### Changed
+
+- The Linux binaries run on glibc 2.28 and newer, such as Debian 10 and Ubuntu
+  20.04, instead of needing glibc 2.39.
+
+### Security
+
 - Updated dependencies to clear known security advisories in TLS, QUIC, JSON
   parsing, URL handling, and the library that seals repository secrets.
+- A GitLab token no longer follows a redirect to another host, such as the
+  storage that keeps the files of a server.
 
 ## [0.2.0] - 2026-09-13
 
