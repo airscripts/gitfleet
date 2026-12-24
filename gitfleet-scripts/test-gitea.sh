@@ -392,6 +392,13 @@ check_dry_run() {
         check "no $kind was made" '.total_count == 0' "$kind" list --repo gf/rest
     done
 
+    check "a raw request is previewed without values" \
+        '.endpoint == "/user/repos?a=[hidden]" and .body == {"name": "[hidden]"}' \
+        api post --endpoint '/user/repos?a=never-shown' --body '{"name":"never-shown"}' --dry-run
+    refuse "a missing wiki page has no preview" "not found" \
+        wiki delete Missing --repo gf/rest --yes --dry-run
+    refuse "what the server lacks has no preview" "does not support" \
+        environment delete live --repo gf/rest --yes --dry-run
     refuse "a merge has no preview" "has no preview" change merge 1 --repo gf/rest --yes --dry-run
     check "no issue was made" '.total_count == 0' issue list --repo gf/rest
     check "no label was made" 'all(.[]; .name != "new")' label list --repo gf/rest
@@ -584,6 +591,20 @@ check_rules() {
     check "a rule for a pattern is deleted" '.' \
         policy branch-protection delete 'release/*' --repo gf/rest --yes
     refuse "a rule is gone" "not found" policy branch-protection get release/1 --repo gf/rest
+
+    check "one branch is protected" '.rule_name == "release/1"' \
+        policy branch-protection set release/1 --repo gf/rest
+    check "a pattern beside it is allowed" '.note | contains("older rule")' \
+        policy branch-protection set 'rel*' --repo gf/rest
+    check "the rule of the branch stays in effect" \
+        '.effective_branch_protection_name == "release/1"' \
+        api get --endpoint /repos/gf/rest/branches/release%2F1
+    check "a protected branch is shown in a dry run" '.dry_run and .changed == false' \
+        policy branch-protection set release/1 --repo gf/rest --dry-run
+    check "the pattern is deleted" '.' \
+        policy branch-protection delete 'rel*' --repo gf/rest --yes
+    check "the rule of the branch is deleted" '.' \
+        policy branch-protection delete release/1 --repo gf/rest --yes
 
     check "a tag is protected" '.pattern == "v*"' \
         policy tag-protection create 'v*' --repo gf/rest

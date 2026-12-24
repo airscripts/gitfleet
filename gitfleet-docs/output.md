@@ -54,8 +54,8 @@ A preview has `"dry_run": true`, and most have these fields too:
 ```
 
 `change` is the first request, file, or Git command that was held back. `options` are the
-arguments, with `[hidden]` in place of values that can be a secret, and only the server of
-a webhook address. Commands that only change this computer have no profile. Deletions,
+arguments, with `[hidden]` in place of values that can be a secret. See
+[Safety](./safety.md#dry-runs) for what is hidden. Commands that only change this computer have no profile. Deletions,
 raw requests, label synchronization, bulk clones, and workspaces have fields of their own.
 
 ## Practical Guidance

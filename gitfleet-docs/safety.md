@@ -25,18 +25,34 @@ gitfleet issue create "Broken Build" --repo owner/repository --dry-run
 ```
 
 - **Commands that read** work as usual.
-- **Commands that change something** check their arguments, read what they need from the
-  server, and show the first change instead of making it. What the server would answer to
-  that change is not known, so it can still refuse it.
+- **Commands that change something** run until their first change, and show it instead of
+  making it. A wrong argument, a missing target that the command looks up, and an operation
+  that the provider does not support are errors, as without the option. What the server
+  would answer to the change is not known, so it can still refuse it.
 - **`auth login` and `change merge` have no preview** and stop with exit code `3`. A login
   has to ask for a token and check it. Only the server can tell whether and how a change
   merges, and `change view` shows what it knows.
 
-A dry run asks for no confirmation and no secret, and never shows a secret. When a command
-would change nothing, it says so. See [Output](./output.md#previews-in-json) for the JSON.
+A dry run asks for no confirmation. It neither asks for a secret nor reads one from standard
+input, so it does not notice an empty one. When a command would change nothing, it says so.
+See [Output](./output.md#previews-in-json) for the JSON.
+
+What a preview hides:
+
+- The values of `secret set`, `variable set`, webhook secrets, and SSH and GPG keys.
+- The value of `config set`, except for the keys `provider` and `host`.
+- What an alias stands for.
+- The user and the password of every address, and all of a webhook address but its server.
+- Every value in the body and the query of a raw request. The names of the fields and the
+  path are shown.
+
+Everything else is shown as you typed it, such as titles, texts, and names. A secret in one
+of those is shown too. This is about previews only: your shell can still keep what you type in
+its history.
 
 Below the commands, a safety net stops every request that is not a read, and every change
-to files, credentials, and Git.
+to files, credentials, and Git. A GraphQL request counts as a read only when it starts with
+`query` or `{`, so one that starts with a comment or a fragment is stopped as well.
 
 ## Review Order
 

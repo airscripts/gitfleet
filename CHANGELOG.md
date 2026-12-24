@@ -40,9 +40,13 @@ Semantic Versioning.
 - `policy branch-protection set` keeps a protection that is there already. On GitHub it
   dropped the required reviews, the required checks, and the restrictions. It now shows
   what is there and says that nothing changed, as on GitLab, where it failed before.
+  On GitLab, a pattern that can cover the branches of another rule is an error, because the
+  weakest rule wins there.
 - `--dry-run` no longer lets a command make its change. Commands such as `issue create`,
   `secret set`, and `repo rename` ignored it, and now show what they would do. `auth login`
   and `change merge` stop with exit code 3, because a preview of them would be a guess.
+  Previews fail where the command would fail before its change, such as for a missing
+  target. Those of raw requests no longer show the values in the body and the query.
 - Raw API requests refuse a path with backslashes, which could leave the API of the
   provider.
 - The repository of an SSH remote with a port, such as
