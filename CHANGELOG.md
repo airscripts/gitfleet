@@ -7,8 +7,6 @@ Semantic Versioning.
 
 ### Added
 
-- Added `install.sh` and `install.ps1`, which install or update Gitfleet on
-  Linux, macOS, and Windows after checking the checksum.
 - Added Forgejo and Gitea as providers, with `codeberg.org` and `gitea.com` as
   their default hosts and any other server through `--host`, including a port, a
   path, and plain HTTP when it is written out. They support repositories, labels,
@@ -20,8 +18,6 @@ Semantic Versioning.
   or a host, so that a token variable is enough for GitLab, Forgejo, and Gitea.
 - The provider of the current folder is looked up in the profiles before the public
   hosts, and an unknown host says how to add a profile.
-- The Linux binaries run on glibc 2.28 and newer, such as Debian 10 and Ubuntu
-  20.04, instead of needing glibc 2.39.
 
 - **Behavior change:** a command run in a folder whose `origin` is on another host than
   the active profile is refused between GitHub and GitLab too, and says how to switch or
@@ -68,6 +64,21 @@ Semantic Versioning.
   each job only the access that it needs.
 - `gitfleet git-credential` compares the scheme that Git asks for, so an
   unencrypted remote no longer receives the token of an HTTPS server.
+
+## [0.2.1] - 2026-12-24
+
+### Added
+
+- Added `install.sh` and `install.ps1`, which install or update Gitfleet on
+  Linux, macOS, and Windows after checking the checksum.
+
+### Changed
+
+- The Linux binaries run on glibc 2.28 and newer, such as Debian 10 and Ubuntu
+  20.04, instead of needing glibc 2.39.
+
+### Security
+
 - Updated dependencies to clear known security advisories in TLS, QUIC, JSON
   parsing, URL handling, and the library that seals repository secrets.
 - A GitLab token no longer follows a redirect to another host, such as the
