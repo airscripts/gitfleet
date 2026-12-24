@@ -11,13 +11,7 @@ impl IdentityApi {
     ) -> Result<Vec<SshKeySummary>, GitfleetError> {
         let endpoint = "/user/keys?per_page=100";
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, endpoint, None, None, None)
-            .await?;
-
-        let data: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list SSH keys: {e}")))?;
+        let data: Vec<serde_json::Value> = client.get_all_token_required(endpoint).await?;
 
         Ok(data
             .iter()
@@ -94,13 +88,7 @@ impl IdentityApi {
     ) -> Result<Vec<GpgKeySummary>, GitfleetError> {
         let endpoint = "/user/gpg_keys?per_page=100";
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, endpoint, None, None, None)
-            .await?;
-
-        let data: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list GPG keys: {e}")))?;
+        let data: Vec<serde_json::Value> = client.get_all_token_required(endpoint).await?;
 
         Ok(data
             .iter()

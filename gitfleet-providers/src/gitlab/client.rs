@@ -73,12 +73,13 @@ impl ProviderClient {
         );
 
         if let Some(t) = token {
-            headers.insert(
-                "PRIVATE-TOKEN",
-                reqwest::header::HeaderValue::from_str(t).map_err(|e| {
-                    GitfleetError::from(AuthError::new(format!("Invalid token: {e}")))
-                })?,
-            );
+            // A redirect to another host drops this header, and it would keep GitLab's own PRIVATE-TOKEN.
+            // Both take the same tokens: https://docs.gitlab.com/api/rest/authentication/
+            let mut value = reqwest::header::HeaderValue::from_str(&format!("Bearer {t}"))
+                .map_err(|e| GitfleetError::from(AuthError::new(format!("Invalid token: {e}"))))?;
+
+            value.set_sensitive(true);
+            headers.insert(reqwest::header::AUTHORIZATION, value);
         }
 
         Ok(headers)
@@ -196,6 +197,28 @@ impl ProviderClient {
 
         self.request(method, endpoint, body, effective_token.as_deref(), host)
             .await
+    }
+
+    /// Every page of a list that only a signed-in user may read. A single page would pass
+    /// for the whole list, and an audit of members or variables would miss the rest.
+    pub async fn get_all_token_required<T: serde::de::DeserializeOwned>(
+        &self,
+        endpoint: &str,
+    ) -> Result<Vec<T>, GitfleetError> {
+        let has_token = self.configured_token.is_some()
+            || gitfleet_core::config::get_provider_token_optional(
+                gitfleet_core::provider::ProviderId::GitLab,
+            )
+            .is_some();
+
+        if !has_token {
+            return Err(GitfleetError::from(TokenRequiredError::new(
+                "This operation requires a token with appropriate scopes.",
+                vec![],
+            )));
+        }
+
+        self.get_paginated(endpoint, None, None).await
     }
 
     pub async fn get_paginated<T: serde::de::DeserializeOwned>(
@@ -1756,7 +1779,7 @@ mod tests {
 
         let headers = client.build_headers(Some("mytoken"), None).unwrap();
 
-        assert_eq!(headers.get("PRIVATE-TOKEN").unwrap(), "mytoken");
+        assert_eq!(headers.get("Authorization").unwrap(), "Bearer mytoken");
     }
 
     #[test]
@@ -1765,7 +1788,7 @@ mod tests {
 
         let headers = client.build_headers(None, None).unwrap();
 
-        assert!(headers.get("PRIVATE-TOKEN").is_none());
+        assert!(headers.get("Authorization").is_none());
     }
 
     #[test]

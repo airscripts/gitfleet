@@ -113,6 +113,21 @@ pub(crate) async fn parse_json<T: serde::de::DeserializeOwned>(
         .map_err(|error| GitfleetError::new(format!("Failed to parse provider response: {error}")))
 }
 
+/// Parses the answer to a change. A provider may answer a successful change with no body
+/// at all, and reporting that as a failure invites a second run of a change that worked.
+pub(crate) async fn parse_json_or_done(
+    response: reqwest::Response,
+) -> Result<serde_json::Value, GitfleetError> {
+    let body = read_response_bytes(response).await?;
+
+    if body.iter().all(u8::is_ascii_whitespace) {
+        return Ok(serde_json::json!({"status": "done"}));
+    }
+
+    serde_json::from_slice(&body)
+        .map_err(|error| GitfleetError::new(format!("Failed to parse provider response: {error}")))
+}
+
 pub(crate) async fn parse_graphql(
     response: reqwest::Response,
     operation: &str,

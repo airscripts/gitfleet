@@ -19,14 +19,17 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         name: Checkout Code
 
-      - uses: rustsec/audit-check@e60d118ced3b46aa382eec6fa3ec11d436c7e1b1
+        with:
+          persist-credentials: false
+
+      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         name: Audit Vulnerabilities
 
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         name: Check Dependency Policy

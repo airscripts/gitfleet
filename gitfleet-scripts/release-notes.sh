@@ -9,16 +9,16 @@ fi
 tag="$1"
 output_file="$2"
 
-case "$tag" in
-    v[0-9]*.[0-9]*.[0-9]*)
-        version="${tag#v}"
-        base_version="${version%%-*}"
-        ;;
-    *)
-        echo "release tag must use vX.Y.Z or vX.Y.Z-prerelease format: $tag" >&2
-        exit 1
-        ;;
-esac
+# A glob would let any text follow the numbers, and that text ends up in file names and release titles.
+tag_pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$'
+
+if [[ ! "$tag" =~ $tag_pattern ]]; then
+    echo "release tag must use vX.Y.Z or vX.Y.Z-rc.N format: $tag" >&2
+    exit 1
+fi
+
+version="${tag#v}"
+base_version="${version%%-*}"
 
 declared_version="$(tr -d '[:space:]' < VERSION)"
 

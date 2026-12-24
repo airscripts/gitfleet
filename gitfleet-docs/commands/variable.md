@@ -30,7 +30,7 @@ from standard input.
 ## Provider Support
 
 All providers support variables. For Forgejo and Gitea, `variable list` hides the
-values.
+values. The value of a GitLab variable that is masked or hidden is left out of `list`.
 
 ## Safety Notes
 

@@ -38,6 +38,9 @@ All providers support access operations. On Forgejo and Gitea, people join an
 organization through its teams, so `access org invite` is unsupported there. Exact permission names and
 organization or group semantics remain provider-specific.
 
+On GitLab, `--role` takes `guest`, `reporter`, `developer` (or `member`),
+`maintainer` (or `admin`), and `owner` for a group. Any other role is refused.
+
 ## Safety Notes
 
 Removing members is destructive and requires confirmation in human mode or

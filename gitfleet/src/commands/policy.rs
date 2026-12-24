@@ -212,7 +212,7 @@ fn rule_settings(rule: &serde_json::Value) -> [(&'static str, String); 4] {
     [
         (
             "Rule",
-            rule["rule_name"].as_str().unwrap_or_default().to_string(),
+            gitfleet_core::output::plain(rule["rule_name"].as_str().unwrap_or_default()),
         ),
         (
             "Required Approvals",
@@ -632,6 +632,14 @@ mod tests {
         .await;
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn the_name_of_a_rule_cannot_hide_the_settings_below_it() {
+        let rule = rule_settings(&serde_json::json!({ "rule_name": "main\u{1b}[8m\u{7}" }));
+
+        assert!(!rule[0].1.contains('\u{1b}'));
+        assert!(!rule[0].1.contains('\u{7}'));
     }
 
     #[test]
