@@ -103,6 +103,7 @@ start_server() {
         --env "${prefix}__security__INSTALL_LOCK=true" \
         --env "${prefix}__database__DB_TYPE=sqlite3" \
         --env "${prefix}__server__ROOT_URL=http://127.0.0.1:$port$path/" \
+        --env "${prefix}__server__LOCAL_ROOT_URL=http://127.0.0.1:3000$path/" \
         --env "${prefix}__server__USE_SUB_URL_PATH=true" \
         --env "${prefix}__server__DISABLE_SSH=true" \
         --env "${prefix}__log__LEVEL=Warn" \
@@ -136,6 +137,10 @@ token = "$token"
 PROFILE
 
     chmod 600 "$GITFLEET_HOME/.config/gitfleet/credentials.toml"
+}
+
+token_of_profile() {
+    sed -n 's/^token = "\(.*\)"$/\1/p' "$GITFLEET_HOME/.config/gitfleet/credentials.toml"
 }
 
 # use_token <flavor> <host> <name> <permissions>
@@ -222,6 +227,138 @@ check_foundation() {
     check "it is archived" '.archived' repo view gf/uno
 }
 
+check_collaboration() {
+    local flavor="$1" host="$2" number milestone
+
+    "$gitfleet" repo create work --initialize --json > /dev/null
+    "$gitfleet" label create bug --color ee0701 --repo gf/work --json > /dev/null
+
+    check "an issue is created" '.number == 1 and .state == "open"' \
+        issue create Crash --body "It stops" --repo gf/work
+    check "issues are listed" '.total_count == 1 and .items[0].title == "Crash"' \
+        issue list --repo gf/work
+    check "an issue is viewed" '.user.login == "gf" and .body == "It stops"' \
+        issue view 1 --repo gf/work
+
+    check "an issue without comments has none" 'length == 0' \
+        review comment list 1 --target issue --repo gf/work
+    check "an issue is commented" '.body == "Seen"' \
+        review comment create 1 Seen --target issue --repo gf/work
+    check "its comment is listed" 'length == 1 and .[0].user.login == "gf"' \
+        review comment list 1 --target issue --repo gf/work
+
+    check "an issue without reactions has none" 'length == 0' \
+        review reaction list 1 --repo gf/work
+    check "a reaction is added" '.content == "heart"' \
+        review reaction create 1 heart --repo gf/work
+    check "a reaction is listed" '.[0].user == "gf"' review reaction list 1 --repo gf/work
+    refuse "a reaction is not deleted by ID" "does not support" \
+        review reaction delete 0 1 --repo gf/work --yes
+
+    for method in merge squash rebase; do
+        "$gitfleet" api post --endpoint "/repos/gf/work/contents/$method.txt" --yes --json \
+            --body "{\"content\":\"aGVsbG8=\",\"message\":\"$method\",\"new_branch\":\"$method\"}" \
+            > /dev/null
+
+        number="$("$gitfleet" change create "Add $method" --head "$method" --repo gf/work --json |
+            jq .number)"
+
+        # The server decides in the background whether a change can be merged.
+        for _ in $(seq 30); do
+            if "$gitfleet" change view "$number" --repo gf/work --json | jq -e .mergeable \
+                > /dev/null; then
+                break
+            fi
+
+            sleep 1
+        done
+
+        check "a change is merged with $method" '.merged' \
+            change merge "$number" --method "$method" --repo gf/work --yes
+        check "it is merged" '.merged and .state == "closed"' \
+            change view "$number" --repo gf/work
+    done
+
+    "$gitfleet" api post --endpoint /repos/gf/work/contents/draft.txt --yes --json \
+        --body '{"content":"aGVsbG8=","message":"draft","new_branch":"draft"}' > /dev/null
+    check "a draft is a draft" '.draft and .title == "WIP: Later"' \
+        change create Later --head draft --draft --repo gf/work
+    check "changes are filtered by state" 'length == 1' change list --repo gf/work
+    check "changes are filtered by their base" 'length == 1' \
+        change list --base-branch main --repo gf/work
+    check "another base has none" 'length == 0' change list --base-branch other --repo gf/work
+    check "issues do not list changes" '.total_count == 1' issue list --state all --repo gf/work
+
+    milestone="$("$gitfleet" planning milestone create One --repo gf/work --json | jq .number)"
+    check "a milestone has a due date" '.due_on | startswith("2027-01-31")' \
+        planning milestone update "$milestone" --due-date 2027-01-31 --repo gf/work
+    check "a milestone is closed" '.state == "Closed"' \
+        planning milestone update "$milestone" --state closed --repo gf/work
+    check "closed milestones are listed" 'length == 1' \
+        planning milestone list --state closed --repo gf/work
+    check "a milestone is deleted" '.' \
+        planning milestone delete "$milestone" --repo gf/work --yes
+    refuse "it is gone" "not found" planning milestone view "$milestone" --repo gf/work
+    refuse "projects are not supported" "does not support" planning project list --owner gf
+
+    check "a release is created" '.tag_name == "v1.0" and (.assets | length) == 0' \
+        release create --tag v1.0 --title One --repo gf/work
+    check "a release with a slash in its tag is created" '.prerelease' \
+        release create --tag tool/v1.0 --prerelease --repo gf/work
+    check "it is found" '.tag_name == "tool/v1.0"' release view tool/v1.0 --repo gf/work
+
+    echo hello > "$work/tool.txt"
+    curl --fail --silent --show-error --output /dev/null \
+        --header "Authorization: token $(token_of_profile)" \
+        --form "attachment=@$work/tool.txt" \
+        "$host/api/v1/repos/gf/work/releases/$(
+            "$gitfleet" release view v1.0 --repo gf/work --json | jq .id
+        )/assets?name=tool.txt"
+    check "a release shows its files" '.assets[0].name == "tool.txt"' \
+        release view v1.0 --repo gf/work
+
+    check "releases are listed" 'length == 2' release list --repo gf/work
+    check "a release is deleted by its tag" '.' release delete tool/v1.0 --repo gf/work --yes
+    check "the other one is still there" 'length == 1' release list --repo gf/work
+
+    use_token "$flavor" "$host" planning write:issue,read:repository
+    check "issues need write:issue and read:repository" '.number > 0' \
+        issue create Scoped --repo gf/work
+    check "milestones need no more" '.title == "Scoped"' \
+        planning milestone create Scoped --repo gf/work
+
+    use_token "$flavor" "$host" releases write:repository,read:issue
+    check "releases and changes need write:repository" '.tag_name == "v2.0"' \
+        release create --tag v2.0 --repo gf/work
+    check "changes need no more" '.title == "WIP: Later"' change view 5 --repo gf/work
+
+    use_token "$flavor" "$host" fleet write:repository,read:user
+}
+
+# One workspace with a repository on each server.
+check_fleet() {
+    export GITFLEET_HOME="$work/fleet"
+    mkdir -p "$GITFLEET_HOME/.config/gitfleet"
+
+    {
+        echo 'active_profile = "forgejo"'
+
+        for flavor in forgejo gitea; do
+            sed "1,2d; s/^\[profiles.local\]/[profiles.$flavor]/" \
+                "$work/$flavor/.config/gitfleet/credentials.toml"
+        done
+    } > "$GITFLEET_HOME/.config/gitfleet/credentials.toml"
+
+    chmod 600 "$GITFLEET_HOME/.config/gitfleet/credentials.toml"
+
+    "$gitfleet" workspace define --name fleet --json \
+        --repos "forgejo@http://127.0.0.1:$forgejo_port:gf/work" \
+        --repos "gitea@http://127.0.0.1:$gitea_port/git:gf/work" > /dev/null
+
+    check "a workspace is archived on both servers" '.summary.archived == 2' \
+        workspace archive fleet --yes
+}
+
 # The permissions that gitfleet-docs/authentication.md names are enough.
 check_permissions() {
     local flavor="$1" host="$2"
@@ -301,7 +438,15 @@ for flavor in $flavors; do
     check_foundation "$flavor" "$host" "$work/$flavor-clone"
     check_git "$host"
     check_permissions "$flavor" "$host"
+
+    use_token "$flavor" "$host" collaboration all
+    check_collaboration "$flavor" "$host"
 done
+
+if [ "$flavors" = "forgejo gitea" ]; then
+    echo "both"
+    check_fleet
+fi
 
 if [ "$failures" -gt 0 ]; then
     echo "$failures checks failed." >&2
