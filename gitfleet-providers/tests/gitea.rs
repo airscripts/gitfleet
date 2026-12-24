@@ -810,6 +810,7 @@ async fn a_title_that_marks_a_draft_is_sent_as_it_is() {
         ("WIP: Faster search", true, "WIP: Faster search"),
         ("wip:Faster search", true, "wip:Faster search"),
         ("[WIP] Faster search", true, "[WIP] Faster search"),
+        ("  WIP: Faster search ", true, "WIP: Faster search"),
         ("WIPE the cache", true, "WIP: WIPE the cache"),
         ("Faster search", false, "Faster search"),
     ];

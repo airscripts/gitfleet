@@ -16,7 +16,7 @@ const DRAFT_PREFIX: &str = "WIP: ";
 const DRAFT_MARKS: [&str; 2] = ["WIP:", "[WIP]"];
 
 fn marks_draft(title: &str) -> bool {
-    let title = title.trim_start().to_ascii_uppercase();
+    let title = title.to_ascii_uppercase();
 
     DRAFT_MARKS.iter().any(|mark| title.starts_with(mark))
 }
@@ -147,6 +147,8 @@ impl ChangeOps for ProviderClient {
         body: Option<&str>,
         draft: bool,
     ) -> Result<PullRequest, GitfleetError> {
+        // The servers look for the words at the very start.
+        let title = title.trim();
         let title = if draft && !marks_draft(title) {
             format!("{DRAFT_PREFIX}{title}")
         } else {
