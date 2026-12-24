@@ -20,7 +20,8 @@ pub fn confirm_destructive(
     mode: OutputMode,
     yes: bool,
 ) -> Result<(), GitfleetError> {
-    if yes {
+    // Nothing happens after the question during a dry run.
+    if yes || crate::dry_run::is_on() {
         return Ok(());
     }
 
@@ -74,6 +75,11 @@ pub fn hidden_value(
 
     if let Some(value) = value {
         return Ok(value);
+    }
+
+    // The preview does not show the value, so nobody has to type it.
+    if crate::dry_run::is_on() {
+        return Ok("dry-run".to_string());
     }
 
     if std::io::stdin().is_terminal() {

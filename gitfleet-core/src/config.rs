@@ -33,6 +33,12 @@ fn with_credentials_lock<T, F>(exclusive: bool, operation: F) -> Result<T, Confi
 where
     F: FnOnce() -> Result<T, ConfigError>,
 {
+    // Even the folder and the lock would be new files. Files are replaced whole, so reading works
+    // without a lock.
+    if crate::dry_run::is_on() {
+        return operation();
+    }
+
     let folder = gitfleet_folder()?;
     std::fs::create_dir_all(&folder)
         .map_err(|e| ConfigError::new(format!("Failed to create config directory: {e}")))?;
@@ -103,6 +109,9 @@ pub fn write_credentials(creds: &CredentialsFile) -> Result<(), ConfigError> {
 }
 
 fn write_credentials_unlocked(creds: &CredentialsFile) -> Result<(), ConfigError> {
+    let path = credentials_path()?;
+    crate::dry_run::guard(|| format!("write {}", path.display()))?;
+
     if uses_file_credential_store() {
         let previous = read_credentials_unlocked()?;
 
@@ -704,6 +713,8 @@ pub fn remove_profile(name: &str) -> Result<(), ConfigError> {
 pub fn clear_credentials() -> Result<(), ConfigError> {
     with_credentials_lock(true, || {
         let path = credentials_path()?;
+        crate::dry_run::guard(|| format!("delete {}", path.display()))?;
+
         let creds = match read_credentials_unlocked() {
             Ok(creds) => creds,
             Err(error) if path.exists() => {

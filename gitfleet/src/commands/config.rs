@@ -52,7 +52,7 @@ pub async fn run(cmd: ConfigCommand, app: &App) -> Result<(), GitfleetError> {
     }
 }
 
-fn is_sensitive_key(key: &str) -> bool {
+pub(crate) fn is_sensitive_key(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
 
     key == "token"

@@ -1,6 +1,7 @@
 mod alias_expansion;
 mod app;
 mod commands;
+mod dry_run;
 mod repo_util;
 pub mod service;
 
@@ -28,7 +29,11 @@ pub struct Cli {
     #[arg(long, global = true)]
     yes: bool,
 
-    #[arg(long, global = true)]
+    #[arg(
+        long,
+        global = true,
+        help = "Show what would change and change nothing. Commands without a preview stop with exit code 3."
+    )]
     dry_run: bool,
 
     #[command(subcommand)]
@@ -380,7 +385,20 @@ async fn main() {
         .with_theme(theme)
         .with_yes(cli.yes);
 
-    let app = if requires_provider_context(&cli.command) {
+    let invocation = dry_run::Invocation::new(&matches);
+
+    if cli.dry_run {
+        gitfleet_core::dry_run::turn_on();
+
+        if let Some(refusal) = invocation.refusal() {
+            renderer.write_error(&refusal, None);
+            std::process::exit(dry_run::EXIT_CODE_WITHOUT_PREVIEW);
+        }
+    }
+
+    let uses_profile = requires_provider_context(&cli.command);
+
+    let app = if uses_profile {
         match App::from_config(renderer, cli.dry_run) {
             Ok(app) => Arc::new(app),
             Err(e) => {
@@ -471,6 +489,17 @@ async fn main() {
         Commands::Wiki { subcommand } => commands::wiki::run(subcommand, &app).await,
         Commands::Workspace { subcommand } => commands::workspace::run(subcommand, &app).await,
     };
+
+    // Also when the command went on after its change was stopped, because the change is what counts.
+    if let Some(change) = gitfleet_core::dry_run::stopped_change() {
+        invocation.show_preview(&app, uses_profile, &change);
+
+        return;
+    }
+
+    if cli.dry_run && result.is_ok() && invocation.effect() == Some(dry_run::Effect::Previews) {
+        eprintln!("Dry run: this would change nothing.");
+    }
 
     if let Err(e) = result {
         app.renderer().write_error_for(&e);

@@ -69,6 +69,9 @@ fn load_all_unlocked() -> Result<Vec<Workspace>, GitfleetError> {
 }
 
 fn save_all_unlocked(workspaces: &[Workspace]) -> Result<(), GitfleetError> {
+    let path = workspaces_path()?;
+    crate::dry_run::guard(|| format!("write {}", path.display()))?;
+
     ensure_dir()?;
 
     let file = WorkspacesFile {
@@ -77,7 +80,6 @@ fn save_all_unlocked(workspaces: &[Workspace]) -> Result<(), GitfleetError> {
 
     let content = toml::to_string_pretty(&file)
         .map_err(|e| GitfleetError::new(format!("Failed to serialize workspaces: {e}")))?;
-    let path = workspaces_path()?;
     let temporary_path = path.with_extension(format!(
         "toml.{}.{}.tmp",
         std::process::id(),
@@ -123,6 +125,10 @@ fn with_workspace_lock<T, F>(exclusive: bool, operation: F) -> Result<T, Gitflee
 where
     F: FnOnce() -> Result<T, GitfleetError>,
 {
+    if crate::dry_run::is_on() {
+        return operation();
+    }
+
     ensure_dir()?;
 
     let path = workspaces_path()?;

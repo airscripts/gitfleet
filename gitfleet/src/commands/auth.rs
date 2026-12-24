@@ -580,6 +580,8 @@ pub async fn run(cmd: AuthCommand, app: &App) -> Result<(), GitfleetError> {
 
             let scope = format!("credential.{}.helper", server.origin());
 
+            gitfleet_core::dry_run::guard(|| format!("git config --global {scope} {helper}"))?;
+
             let status = std::process::Command::new("git")
                 .args(["config", "--global", &scope, &helper])
                 .status()

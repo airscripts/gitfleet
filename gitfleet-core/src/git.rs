@@ -123,6 +123,8 @@ pub fn clone_repository(
     directory: Option<&str>,
     remote_name: Option<&str>,
 ) -> Result<(), ConfigError> {
+    crate::dry_run::guard(|| format!("git clone {url}"))?;
+
     let mut args = vec!["clone".to_string()];
 
     if let Some(d) = depth {
@@ -154,6 +156,8 @@ pub fn clone_repository(
 }
 
 pub fn checkout_branch(branch: &str) -> Result<(), ConfigError> {
+    crate::dry_run::guard(|| format!("git checkout {branch}"))?;
+
     let status = std::process::Command::new("git")
         .args(["checkout", branch])
         .status()

@@ -21,6 +21,8 @@ pub enum GitfleetError {
     #[error("{0}")]
     PartialFailure(#[from] PartialFailureError),
     #[error("{0}")]
+    DryRun(#[from] DryRunError),
+    #[error("{0}")]
     Other(String),
 }
 
@@ -48,6 +50,27 @@ impl ConfigError {
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+        }
+    }
+}
+
+impl From<DryRunError> for ConfigError {
+    fn from(error: DryRunError) -> Self {
+        Self::new(error.to_string())
+    }
+}
+
+/// A change that did not happen because of `--dry-run`.
+#[derive(Debug, thiserror::Error)]
+#[error("Stopped by --dry-run: {change}")]
+pub struct DryRunError {
+    change: String,
+}
+
+impl DryRunError {
+    pub fn new(change: impl Into<String>) -> Self {
+        Self {
+            change: change.into(),
         }
     }
 }
