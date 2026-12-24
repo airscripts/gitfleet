@@ -544,9 +544,11 @@ pub async fn run(cmd: AuthCommand, app: &App) -> Result<(), GitfleetError> {
 
             let profile = match gitfleet_core::config::find_profile_for_remote(&remote)? {
                 Some(found) => found.name,
-                None => gitfleet_core::config::find_profile_by_host(&host)?.ok_or_else(|| {
-                    ConfigError::new(format!("No profile configured for host \"{host}\"."))
-                })?,
+                None => gitfleet_core::config::find_profile_by_hostname(&host)
+                    .map(|(name, _)| name)
+                    .ok_or_else(|| {
+                        ConfigError::new(format!("No profile configured for host \"{host}\"."))
+                    })?,
             };
 
             gitfleet_core::config::set_active_profile(&profile)?;

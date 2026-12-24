@@ -23,6 +23,7 @@ shell environment when debugging.
 ## Common Commands
 
 - `gitfleet config set key value`
+- `gitfleet config set provider forgejo`
 - `gitfleet config get key`
 - `gitfleet config unset key`
 

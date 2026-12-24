@@ -372,6 +372,57 @@ async fn a_refusal_of_the_server_keeps_its_kind_and_hides_the_token() {
 }
 
 #[tokio::test]
+async fn the_reason_of_the_server_is_shown_but_not_trusted() {
+    let long = "x".repeat(5000);
+
+    let cases = [
+        (
+            403,
+            json!({ "message": "token lacks write:user" }),
+            " (token lacks write:user)",
+        ),
+        (
+            405,
+            json!({ "message": "Please try again later" }),
+            " (Please try again later)",
+        ),
+        (
+            403,
+            json!({ "message": "bad\u{1b}[31m\r\u{202e}token testtoken" }),
+            " (bad[31m token [redacted])",
+        ),
+        (403, json!({ "message": "test\u{7}token" }), " ([redacted])"),
+        (403, json!({ "message": "" }), ""),
+        (403, json!({ "error": "other shape" }), ""),
+        (409, json!("no object"), ""),
+        (
+            403,
+            json!({ "message": long }),
+            &format!(" ({})", "x".repeat(200)),
+        ),
+    ];
+
+    for (status, body, reason) in cases {
+        let server = MockServer::start().await;
+        let refused = ResponseTemplate::new(status).set_body_json(body);
+
+        answer(&server, "PUT", "/api/v1/user/starred/org/repo", refused).await;
+
+        let error = provider(Flavor::Forgejo, &server)
+            .repo_ops()
+            .unwrap()
+            .star_repo("org/repo")
+            .await
+            .unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            format!("Unexpected status code.: {status}{reason}")
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_new_repository_is_private_or_public_but_not_internal() {
     for flavor in BOTH {
         let server = MockServer::start().await;
@@ -672,9 +723,11 @@ async fn a_raw_change_may_answer_without_content() {
     assert_eq!(done.unwrap()["status"], "done");
     assert_eq!(deleted.unwrap()["status"], "deleted");
 
-    let escape = raw.raw_get("/../../admin").await.unwrap_err();
+    for endpoint in ["/../../admin", "/..\\..\\..\\admin"] {
+        let escape = raw.raw_get(endpoint).await.unwrap_err();
 
-    assert!(escape.to_string().contains("traversal"), "{escape}");
+        assert!(escape.to_string().contains("traversal"), "{escape}");
+    }
 }
 
 fn pull(number: u64) -> Value {

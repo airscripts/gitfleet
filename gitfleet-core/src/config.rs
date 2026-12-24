@@ -472,11 +472,13 @@ pub fn find_profile_for_remote(
         .profiles
         .iter()
         .filter_map(|(name, profile)| {
-            let address = ServerAddress::parse(profile.host.as_deref()?).ok()?;
+            let provider = profile_provider(profile)?;
+            let host = profile.host.as_deref().unwrap_or(provider.default_host());
+            let address = ServerAddress::parse(host).ok()?;
 
             let found = ProfileForRemote {
                 name: name.clone(),
-                provider: profile_provider(profile)?,
+                provider,
                 host: address.to_string(),
                 repository_path: address.repository_path(remote)?,
             };
@@ -487,7 +489,7 @@ pub fn find_profile_for_remote(
 
     // One server can be at the root of a host and another below a path of it. An SSH remote does
     // not say which of them it means.
-    if !remote.is_ssh {
+    if !remote.is_ssh() {
         let longest = matches.iter().map(|(length, _)| *length).max();
 
         matches.retain(|(length, _)| Some(*length) == longest);
@@ -523,11 +525,16 @@ pub fn find_profile_for_remote(
 
 /// GitHub and GitLab profiles also match a remote on another port of their host, as they did
 /// before ports were compared.
-pub(crate) fn provider_of_profile_host(hostname: &str) -> Option<ProviderId> {
+pub fn find_profile_by_hostname(hostname: &str) -> Option<(String, ProviderId)> {
     let name = find_profile_by_host(hostname).ok().flatten()?;
     let profile = get_profile(&name).ok().flatten()?;
+    let provider = profile_provider(&profile)?;
 
-    profile_provider(&profile).filter(|provider| !provider.has_server_address())
+    (!provider.has_server_address()).then_some((name, provider))
+}
+
+pub(crate) fn provider_of_profile_host(hostname: &str) -> Option<ProviderId> {
+    find_profile_by_hostname(hostname).map(|(_, provider)| provider)
 }
 
 pub fn list_profiles() -> Result<Vec<ProfileEntry>, ConfigError> {
@@ -580,6 +587,7 @@ pub fn read(key: &str) -> Option<String> {
     match key {
         "token" => profile.token.clone(),
         "host" => profile.host.clone(),
+        "provider" => profile.provider.clone(),
         _ => profile.extra.get(key).cloned(),
     }
 }
@@ -597,6 +605,7 @@ pub fn write(key: &str, value: &str) -> Result<(), ConfigError> {
         match key {
             "token" => profile.token = Some(value.to_string()),
             "host" => profile.host = Some(value.to_string()),
+            "provider" => set_provider(profile, value)?,
             _ => {
                 profile.extra.insert(key.to_string(), value.to_string());
             }
@@ -604,6 +613,25 @@ pub fn write(key: &str, value: &str) -> Result<(), ConfigError> {
 
         Ok(())
     })
+}
+
+/// Makes a profile that takes its token from the environment, without a prompt.
+fn set_provider(profile: &mut Profile, name: &str) -> Result<(), ConfigError> {
+    let provider = ProviderId::from_name(name)
+        .ok_or_else(|| ConfigError::new(format!("Unsupported provider '{name}'.")))?;
+
+    // The token and the host belong to the old provider, and must not go to the new one.
+    if profile_provider(profile) != Some(provider)
+        && (profile.token.is_some() || profile.host.is_some())
+    {
+        return Err(ConfigError::new(
+            "The provider of a profile with a token or a host cannot be changed. Add a profile with `gitfleet auth login`.",
+        ));
+    }
+
+    profile.provider = Some(provider.name().to_string());
+
+    Ok(())
 }
 
 pub fn unset(key: &str) -> Result<(), ConfigError> {
@@ -617,6 +645,10 @@ pub fn unset(key: &str) -> Result<(), ConfigError> {
         match key {
             "token" => profile.token = None,
             "host" => profile.host = None,
+            "provider" => {
+                set_provider(profile, ProviderId::GitHub.name())?;
+                profile.provider = None;
+            }
             _ => {
                 if profile.extra.remove(key).is_none() {
                     return Err(ConfigError::new(crate::constants::ERROR_UNSUPPORTED_KEY));

@@ -80,6 +80,21 @@ These tokens are used for the default host of a provider only: `codeberg.org` fo
 Forgejo and `gitea.com` for Gitea. A server of your own needs a profile with a
 stored token.
 
+A token variable does not choose the provider. Without any profile, Gitfleet uses
+GitHub, so only `GITFLEET_GITHUB_TOKEN` works on its own. For the others, choose
+the provider once. This needs no prompt and stores no token:
+
+```bash
+export GITFLEET_FORGEJO_TOKEN=...
+gitfleet config set provider forgejo
+gitfleet issue list --repo owner/repository --json
+```
+
+It makes a profile called `default`. Use `gitlab` with `GITFLEET_GITLAB_TOKEN` and
+`gitea` with `GITFLEET_GITEA_TOKEN`. In a home directory that already has profiles,
+the command changes the selected one, and refuses when that has a token or a host,
+so that a token never moves to another provider.
+
 Use `GITFLEET_PROFILE` when automation needs a named profile. Destructive JSON
 or non-interactive operations require `--yes`.
 

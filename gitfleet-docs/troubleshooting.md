@@ -80,9 +80,11 @@ Include the port and the path when the server has them, such as
 
 ## The Repository Is on Another Server
 
-The current folder belongs to another server than the selected profile. Run
-`gitfleet auth detect` to switch, set `GITFLEET_PROFILE` for one command, or pass
-`--repo` when you mean the selected profile.
+The current folder belongs to another server than the selected profile. The message
+says whether to add a profile or to switch with `gitfleet auth detect`. Set
+`GITFLEET_PROFILE` for one command, or pass `--repo` when you mean a repository on
+the server of the selected profile. With only a token variable, see
+[Automation](./authentication.md#automation).
 
 ## A Forgejo or Gitea Server Redirects Elsewhere
 

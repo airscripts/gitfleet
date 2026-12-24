@@ -9,6 +9,7 @@ use crate::gitea::Flavor;
 
 const API_PATH: &str = "/api/v1";
 const MAX_REDIRECTS: usize = 5;
+const MAX_REASON_LENGTH: usize = 200;
 const LIMIT_PREFIX: &str = "x-ratelimit-";
 
 /// Servers return at most 50 entries for a page unless their owner changes that, and shorten a
@@ -32,6 +33,11 @@ pub struct ProviderClient {
 pub struct Slice<T> {
     pub items: Vec<T>,
     pub total: Option<usize>,
+}
+
+#[derive(serde::Deserialize)]
+struct ServerError {
+    message: String,
 }
 
 struct Page<T> {
@@ -281,17 +287,34 @@ impl ProviderClient {
             }
 
             let Some(target) = redirect_target(&url, &method, &response)? else {
-                return Err(crate::transport::refusal(
-                    &response,
-                    self.token.is_some(),
-                    LIMIT_PREFIX,
-                ));
+                return Err(self.refusal(response).await);
             };
 
             url = target;
         }
 
         Err(GitfleetError::new("The server redirected too many times."))
+    }
+
+    /// Forgejo and Gitea give the reason only in the answer, such as a missing scope or a branch that
+    /// cannot be merged.
+    async fn refusal(&self, response: Response) -> GitfleetError {
+        let error = crate::transport::refusal(&response, self.token.is_some(), LIMIT_PREFIX);
+
+        let GitfleetError::Other(description) = error else {
+            return error;
+        };
+
+        let reason = crate::parse_json::<ServerError>(response)
+            .await
+            .map(|error| printable_reason(&error.message, self.token.as_deref()))
+            .unwrap_or_default();
+
+        if reason.is_empty() {
+            return GitfleetError::Other(description);
+        }
+
+        GitfleetError::Other(format!("{description} ({reason})"))
     }
 
     fn headers(&self) -> Result<HeaderMap, GitfleetError> {
@@ -309,6 +332,33 @@ impl ProviderClient {
 
         Ok(headers)
     }
+}
+
+/// The server chooses this text, so it is kept from filling or controlling the terminal, and from
+/// repeating the token.
+fn printable_reason(message: &str, token: Option<&str>) -> String {
+    let is_invisible = |character: char| {
+        character.is_control()
+            || matches!(character, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+
+    let mut visible: String = message
+        .chars()
+        .filter(|character| !is_invisible(*character) || character.is_whitespace())
+        .map(|character| {
+            if is_invisible(character) {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect();
+
+    if let Some(token) = token.filter(|token| !token.is_empty()) {
+        visible = visible.replace(token, "[redacted]");
+    }
+
+    visible.trim().chars().take(MAX_REASON_LENGTH).collect()
 }
 
 /// Servers redirect the old name of a renamed repository to the new one. That is followed on the
