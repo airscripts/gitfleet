@@ -2362,3 +2362,56 @@ fn secret_values_come_from_standard_input_and_stay_out_of_the_output() {
             .stderr(predicate::str::contains("it is empty"));
     }
 }
+
+#[test]
+fn a_note_of_the_server_cannot_control_the_terminal() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(MockServer::start());
+
+    let branch = serde_json::json!({ "name": "main", "effective_branch_protection_name": "" });
+    let rule = serde_json::json!({ "rule_name": "main", "note": "read \u{1b}[2J\u{7}this" });
+
+    runtime.block_on(async {
+        Mock::given(method("GET"))
+            .and(path("/api/v1/repos/org/repo/branches/main"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(branch))
+            .mount(&server)
+            .await;
+
+        Mock::given(method("POST"))
+            .and(path("/api/v1/repos/org/repo/branch_protections"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(rule))
+            .expect(1)
+            .mount(&server)
+            .await;
+    });
+
+    let home = tempfile::tempdir().unwrap();
+    let clone = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+    make_clone(clone.path(), &format!("{}/org/repo.git", server.uri()));
+
+    let credentials = format!(
+        "active_profile = \"f\"\n\n[profiles.f]\nprovider = \"forgejo\"\nhost = \"{}\"\ntoken = \"secret-f\"\n",
+        server.uri()
+    );
+
+    std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
+
+    in_clone(
+        home.path(),
+        clone.path(),
+        &["policy", "branch-protection", "set", "main"],
+    )
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("read "))
+    .stdout(predicate::str::contains("this"))
+    .stdout(predicate::str::contains("\u{1b}[2J").not())
+    .stdout(predicate::str::contains("\u{7}").not());
+}

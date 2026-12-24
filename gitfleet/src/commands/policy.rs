@@ -145,7 +145,8 @@ async fn run_branch_protection(
                 );
 
                 if let Some(note) = data["note"].as_str() {
-                    app.renderer().write_value(note);
+                    app.renderer()
+                        .write_value(&gitfleet_core::output::plain(note));
                 }
             }
 
