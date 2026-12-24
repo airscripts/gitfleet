@@ -130,10 +130,14 @@ impl Renderer {
         }
 
         let p = &self.palette;
-        eprintln!("{} {}", p.error_bold("Error:"), p.error(message));
+        eprintln!(
+            "{} {}",
+            p.error_bold("Error:"),
+            p.error(&printable(message))
+        );
 
         if let Some(h) = hint {
-            eprintln!("{} {}", p.muted("Hint:"), p.dim(h));
+            eprintln!("{} {}", p.muted("Hint:"), p.dim(&printable(h)));
         }
     }
 
@@ -201,7 +205,7 @@ impl Renderer {
                 keys.iter()
                     .enumerate()
                     .map(|(i, k)| {
-                        let val = obj.get(*k).map(json_to_string).unwrap_or_default();
+                        let val = printable(&obj.get(*k).map(json_to_string).unwrap_or_default());
 
                         if val.len() > widths[i] {
                             widths[i] = val.len();
@@ -279,7 +283,7 @@ impl Renderer {
                 "{}{} {}",
                 prefix,
                 pad_right(&rendered_label, label_width),
-                value
+                printable(value)
             );
         }
 
@@ -308,7 +312,7 @@ impl Renderer {
         let p = &self.palette;
 
         for (i, item) in items.iter().enumerate() {
-            println!("{} {item}", p.muted(&format!("{}.", i + 1)));
+            println!("{} {}", p.muted(&format!("{}.", i + 1)), printable(item));
         }
     }
 
@@ -368,6 +372,8 @@ impl Renderer {
         }
 
         let p = &self.palette;
+        let body = &printable(body);
+
         let width = title
             .len()
             .max(body.lines().map(|l| l.len()).max().unwrap_or(0))
@@ -498,6 +504,52 @@ fn json_to_string(v: &serde_json::Value) -> String {
     }
 }
 
+const REPLACEMENT: char = '\u{fffd}';
+
+/// Text that may come from a provider, made safe to print.
+///
+/// A title, a name, or an error message from a server can hold control characters, and a
+/// terminal obeys them: they can move the cursor over what was printed, rename the window,
+/// or write to the clipboard. Colors stay, because the renderer adds them itself.
+pub fn printable(text: &str) -> String {
+    let mut printable = String::with_capacity(text.len());
+    let mut rest = text;
+
+    while let Some(character) = rest.chars().next() {
+        if let Some(length) = color_sequence_length(rest) {
+            printable.push_str(&rest[..length]);
+            rest = &rest[length..];
+
+            continue;
+        }
+
+        let is_layout = matches!(character, '\n' | '\t');
+
+        if character.is_control() && !is_layout {
+            printable.push(REPLACEMENT);
+        } else {
+            printable.push(character);
+        }
+
+        rest = &rest[character.len_utf8()..];
+    }
+
+    printable
+}
+
+fn color_sequence_length(text: &str) -> Option<usize> {
+    let parameters = text.strip_prefix("\x1b[")?;
+
+    let length = parameters
+        .bytes()
+        .take_while(|byte| byte.is_ascii_digit() || *byte == b';')
+        .count();
+
+    let ends_as_color = parameters.as_bytes().get(length) == Some(&b'm');
+
+    ends_as_color.then_some("\x1b[".len() + length + 1)
+}
+
 fn strip_ansi(s: &str) -> String {
     regex::Regex::new(r"\x1b\[[0-9;]*m")
         .expect("ANSI escape regex is valid")
@@ -517,6 +569,26 @@ mod tests {
     use super::*;
     use crate::errors::RateLimitError;
     use crate::output_state::OutputMode;
+
+    #[test]
+    fn printable_text_keeps_colors_and_layout_and_drops_other_controls() {
+        assert_eq!(
+            printable("plain, with\ttab\nand line"),
+            "plain, with\ttab\nand line"
+        );
+        assert_eq!(
+            printable("\x1b[1;32mgreen\x1b[0m"),
+            "\x1b[1;32mgreen\x1b[0m"
+        );
+
+        let clipboard = printable("title\x1b]52;c;ZXZpbA==\x07");
+        let cursor = printable("shown\x1b[2K\x1b[1Ahidden\rover");
+        let late_control = printable("caf\u{e9}\u{9b}31m");
+
+        assert_eq!(clipboard, "title\u{fffd}]52;c;ZXZpbA==\u{fffd}");
+        assert_eq!(cursor, "shown\u{fffd}[2K\u{fffd}[1Ahidden\u{fffd}over");
+        assert_eq!(late_control, "caf\u{e9}\u{fffd}31m");
+    }
 
     #[test]
     fn test_renderer_new_json() {

@@ -135,6 +135,8 @@ pub fn clone_repository(
         args.push(rn.to_string());
     }
 
+    // What follows is never an option, whatever a name from a server begins with.
+    args.push("--".to_string());
     args.push(url.to_string());
 
     if let Some(dir) = directory {
