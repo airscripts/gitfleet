@@ -643,7 +643,9 @@ fn a_preview_does_not_show_what_can_be_a_secret() {
         vec!["alias", "set", "hook", &expansion],
         vec!["repo", "clone", &clone],
         vec!["repo", "clone", &with_slash],
-        vec!["issue", "create", &clone, "--body", &clone],
+        vec!["issue", "create", "Title", "--repo", &clone],
+        vec!["repo", "edit", "org/repo", "--homepage", &address],
+        vec!["repo", "archive", &clone],
         vec!["workspace", "define", "--name", "new", "--repos", &member],
         vec!["api", "post", "--endpoint", &endpoint, "--body", &body],
         vec!["api", "put", "--endpoint", &endpoint, "--body", &body],
@@ -659,12 +661,12 @@ fn a_preview_does_not_show_what_can_be_a_secret() {
                 String::from_utf8_lossy(&output.stderr)
             );
 
-            // The workspace refuses such an address, and must not repeat it.
-            assert_eq!(
-                output.status.success(),
-                arguments[0] != "workspace",
-                "{arguments:?}: {all}"
-            );
+            // These want no address and fail, and must not repeat it.
+            let is_error = arguments[0] == "workspace"
+                || arguments[1] == "archive"
+                || arguments.contains(&"--repo");
+
+            assert_eq!(output.status.success(), !is_error, "{arguments:?}: {all}");
             assert!(!all.contains(SECRET), "{arguments:?}: {all}");
         }
     }
@@ -754,4 +756,79 @@ fn a_dry_run_does_not_wait_for_standard_input() {
             "{arguments:?}: {status:?}"
         );
     }
+}
+
+/// Such a password belongs into an address in another form, but people paste what they have.
+#[test]
+fn a_password_with_special_characters_is_hidden_as_a_whole() {
+    let computer = Computer::new();
+
+    for mark in ["/", "?", "#", "@", "\\", "/x@", "@x/"] {
+        for password in [format!("{SECRET}{mark}ME"), format!("12{mark}{SECRET}")] {
+            let address = format!("https://me:{password}@h.test/org/repo");
+            let without_scheme = format!("me:{password}@h.test/org/repo");
+
+            for arguments in [
+                vec!["webhook", "create", "--events", "push", "--url", &address],
+                vec!["repo", "clone", &address],
+                vec!["repo", "clone", &without_scheme],
+                vec!["config", "set", "host", &address],
+                vec!["config", "set", "host", &without_scheme],
+                vec!["auth", "setup-git", "--host", &address],
+                vec!["workspace", "define", "--name", "new", "--repos", &address],
+            ] {
+                let output = computer.run(&[&arguments[..], &["--dry-run"]].concat(), "tea");
+
+                let all = format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+
+                assert!(!all.contains(SECRET), "{arguments:?}: {all}");
+                assert!(!all.contains("me:"), "{arguments:?}: {all}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_preview_shows_texts_as_they_were_typed() {
+    let computer = Computer::new();
+
+    for title in ["ratio a:b@c and x", "see https://ann@example.com/x"] {
+        for flags in [vec!["--dry-run"], vec!["--dry-run", "--json"]] {
+            let output = computer.run(&[&["issue", "create", title], &flags[..]].concat(), "tea");
+            let stdout = String::from_utf8(output.stdout).unwrap();
+
+            assert!(stdout.contains(title), "{stdout}");
+        }
+    }
+}
+
+#[test]
+fn a_renamed_label_is_shown_as_text() {
+    let computer = Computer::new();
+
+    let output = computer.run(&["label", "rename", "bug", "defect", "--dry-run"], "tea");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+
+    assert!(output.status.success());
+    assert!(
+        stdout.contains("Would rename label 'bug' to 'defect'"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("No label changes"), "{stdout}");
+}
+
+#[test]
+fn a_dry_run_says_what_is_missing_instead_of_asking() {
+    let computer = Computer::new();
+
+    let output = computer.run(&["auth", "switch", "--dry-run"], "tea");
+    let error = String::from_utf8(output.stderr).unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(error.contains("Profile name?"), "{error}");
+    assert!(error.contains("a dry run does not ask"), "{error}");
 }

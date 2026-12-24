@@ -1,9 +1,8 @@
 //! The safety net below `--dry-run`. Whatever changes something, on a server or on this computer,
 //! asks here first, so a command cannot forget the option.
 
-use std::borrow::Cow;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{LazyLock, Mutex};
 
 use crate::errors::DryRunError;
 
@@ -45,28 +44,33 @@ pub fn stopped_change() -> Option<String> {
         .clone()
 }
 
-/// Takes the user and the password out of every address in a text, also when there is no scheme.
-pub fn without_credentials(text: &str) -> Cow<'_, str> {
-    // A slash belongs to the password when what comes before it is no port.
-    static WITH_SCHEME: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(
-            r"([A-Za-z][A-Za-z0-9+.-]*://)(?:[^\s/?#]*@|[^\s/?#@:\[]*:[0-9]*[^\s0-9/?#@][^\s@]*@)",
-        )
-        .expect("the address regex is valid")
-    });
+/// An address without its user and its password. With an `@` behind the server, nobody can say where
+/// the password ends, so everything but the scheme is hidden then.
+pub fn without_credentials(address: &str) -> String {
+    const HIDDEN: &str = "[hidden]";
 
-    static WITHOUT_SCHEME: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r#"(^|[\s"'=(,@])[^\s/@:"'=(,]+:[^\s/@]+@"#)
-            .expect("the address regex is valid")
-    });
+    let Some(last) = address.rfind('@') else {
+        return address.to_string();
+    };
 
-    if !text.contains('@') {
-        return text.into();
+    let (scheme, start) = match address.find("://") {
+        Some(end) if is_scheme(&address[..end]) => (&address[..end + 3], end + 3),
+        _ => ("", 0),
+    };
+
+    let rest = &address[start..];
+    let server_end = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
+
+    if last < start || last - start > server_end {
+        return format!("{scheme}{HIDDEN}");
     }
 
-    let text = WITH_SCHEME.replace_all(text, "$1").into_owned();
+    format!("{scheme}{}", &address[last + 1..])
+}
 
-    WITHOUT_SCHEME.replace_all(&text, "$1").into_owned().into()
+fn is_scheme(text: &str) -> bool {
+    text.chars()
+        .all(|character| character.is_ascii_alphanumeric() || "+.-".contains(character))
 }
 
 #[cfg(test)]
@@ -74,35 +78,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn addresses_lose_the_user_and_the_password() {
-        for (text, shown) in [
+    fn an_address_loses_the_user_and_the_password() {
+        for (address, shown) in [
             ("https://me:pass@a.test/x", "https://a.test/x"),
             ("https://token@a.test:8080/x", "https://a.test:8080/x"),
             ("https://me:p@ss@a.test/x", "https://a.test/x"),
-            ("https://me:pa/ss@a.test/x", "https://a.test/x"),
+            ("https://me:pa/ss@a.test/x", "https://[hidden]"),
+            ("https://me:12/ss@a.test/x", "https://[hidden]"),
+            ("https://me:p@s/s@a.test/x", "https://[hidden]"),
+            ("https://me:pa?ss@a.test/x", "https://[hidden]"),
+            ("https://a.test/x?mail=ann@b.test", "https://[hidden]"),
             ("me:pass@a.test", "a.test"),
-            (
-                "gitea@https://me:pass@a.test:b/c",
-                "gitea@https://a.test:b/c",
-            ),
-            ("gitea@me:pass@a.test:b/c", "gitea@a.test:b/c"),
-            (
-                "git clone https://a:b@a.test and http://c:d@b.test",
-                "git clone https://a.test and http://b.test",
-            ),
+            ("me:pa/ss@a.test", "[hidden]"),
         ] {
-            assert_eq!(without_credentials(text), shown);
+            assert_eq!(without_credentials(address), shown);
         }
 
-        for text in [
-            "plain",
-            "mail to ann@a.test",
-            "git@a.test:org/repo.git",
-            "https://a.test:8080/x@y",
-            "http://[::1]:8080/x@y",
-            "https://a.test/x?mail=ann@a.test",
-        ] {
-            assert_eq!(without_credentials(text), text);
+        for address in ["org/repo", "https://a.test:8080/x", "http://[::1]:8080/x"] {
+            assert_eq!(without_credentials(address), address);
         }
     }
 }

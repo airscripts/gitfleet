@@ -1,7 +1,9 @@
 //! Decides what `--dry-run` means for each command, and shows what a command would have done.
 
 use clap::{ArgAction, ArgMatches, Command, CommandFactory};
+use gitfleet_core::dry_run::without_credentials;
 use gitfleet_core::output::Renderer;
+use gitfleet_core::provider::ProviderId;
 
 use crate::Cli;
 use crate::app::App;
@@ -353,13 +355,7 @@ impl Invocation {
             } else if self.is_hidden(id) {
                 "[hidden]".into()
             } else if self.name() == "webhook create" && id == "url" {
-                server_of(&values.concat()).into()
-            } else if self.name() == "config set" && id == "value" {
-                // Without the scheme, a name before the host can be a token.
-                let value = values.concat();
-                let host = value.rsplit('@').next().unwrap_or_default();
-
-                host.into()
+                server_of(&without_credentials(&values.concat())).into()
             } else if matches!(argument.get_action(), ArgAction::Append) {
                 values.into()
             } else {
@@ -370,6 +366,39 @@ impl Invocation {
         }
 
         options
+    }
+
+    /// The arguments that are addresses with a password or a token, and what to show instead.
+    pub fn hidden_addresses(&self) -> Vec<(String, String)> {
+        let mut addresses: Vec<_> = self
+            .command
+            .get_arguments()
+            .map(|argument| argument.get_id().as_str())
+            .filter(|id| self.is_address(id))
+            .filter_map(|id| self.values(id))
+            .flatten()
+            .map(|address| {
+                let shown = shown_address(&address);
+
+                (address, shown)
+            })
+            .filter(|(address, shown)| address != shown)
+            .collect();
+
+        // One can be a part of another.
+        addresses.sort_by_key(|(address, _)| std::cmp::Reverse(address.len()));
+
+        addresses
+    }
+
+    fn is_address(&self, id: &str) -> bool {
+        match id {
+            "value" => {
+                self.name() == "config set" && self.first_value("key").as_deref() == Some("host")
+            }
+            "homepage" | "host" | "repo" | "repos" | "repository" | "url" => true,
+            _ => false,
+        }
     }
 
     /// Whether an argument can hold a secret, or something that looks like one in a log.
@@ -384,6 +413,18 @@ impl Invocation {
             "value" | "secret" | "token" | "password" | "armored_public_key" => true,
             _ => false,
         }
+    }
+}
+
+/// The repositories of a workspace can name their provider, as in `gitea@host:org/repo`.
+fn shown_address(address: &str) -> String {
+    let provider = address
+        .split_once('@')
+        .filter(|(name, _)| ProviderId::from_name(name).is_some());
+
+    match provider {
+        Some((name, rest)) => format!("{name}@{}", without_credentials(rest)),
+        None => without_credentials(address),
     }
 }
 
@@ -509,13 +550,54 @@ mod tests {
     }
 
     #[test]
+    fn addresses_lose_their_credentials() {
+        for (arguments, shown) in [
+            (
+                vec!["repo", "clone", "https://hunter2@a.test/b/c"],
+                "https://a.test/b/c",
+            ),
+            (vec!["config", "set", "host", "hunter2@a.test"], "a.test"),
+            (
+                vec![
+                    "workspace",
+                    "define",
+                    "--name",
+                    "x",
+                    "--repos",
+                    "gitea@me:hunter2@a.test:b/c",
+                ],
+                "gitea@a.test:b/c",
+            ),
+        ] {
+            let addresses = invocation(&arguments).hidden_addresses();
+
+            assert_eq!(addresses.len(), 1);
+            assert_eq!(addresses[0].1, shown);
+        }
+
+        for arguments in [
+            vec!["issue", "create", "https://hunter2@a.test"],
+            vec![
+                "workspace",
+                "define",
+                "--name",
+                "x",
+                "--repos",
+                "gitea@a.test:b/c",
+            ],
+            vec!["config", "set", "other", "hunter2@a.test"],
+        ] {
+            assert!(invocation(&arguments).hidden_addresses().is_empty());
+        }
+    }
+
+    #[test]
     fn options_do_not_show_what_can_be_a_secret() {
         for arguments in [
             vec!["secret", "set", "KEY", "hunter2"],
             vec!["variable", "set", "KEY", "hunter2"],
             vec!["config", "set", "token", "hunter2"],
             vec!["config", "set", "anything", "hunter2"],
-            vec!["config", "set", "host", "hunter2@git.example.com"],
             vec!["alias", "set", "hook", "webhook create --secret hunter2"],
             vec!["identity", "ssh-key", "add", "laptop", "hunter2"],
             vec!["identity", "gpg-key", "add", "hunter2"],

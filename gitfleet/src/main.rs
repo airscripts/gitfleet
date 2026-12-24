@@ -384,10 +384,19 @@ async fn main() {
     let invocation = dry_run::Invocation::new(&matches);
     let is_preview = cli.dry_run && invocation.effect() != Some(dry_run::Effect::Reads);
 
-    let renderer = gitfleet_core::output::Renderer::new(mode)
-        .with_theme(theme)
-        .with_yes(cli.yes)
-        .with_preview(is_preview);
+    let make_renderer = || {
+        let renderer = gitfleet_core::output::Renderer::new(mode)
+            .with_theme(theme)
+            .with_yes(cli.yes);
+
+        if is_preview {
+            renderer.with_preview(invocation.hidden_addresses())
+        } else {
+            renderer
+        }
+    };
+
+    let renderer = make_renderer();
 
     if cli.dry_run {
         gitfleet_core::dry_run::turn_on();
@@ -404,19 +413,7 @@ async fn main() {
         match App::from_config(renderer, cli.dry_run) {
             Ok(app) => Arc::new(app),
             Err(e) => {
-                let mode = if cli.json {
-                    gitfleet_core::output_state::OutputMode::Json
-                } else {
-                    gitfleet_core::output_state::OutputMode::Human
-                };
-
-                let theme = gitfleet_core::theme::Theme::parse(&cli.theme);
-
-                let fallback_renderer = gitfleet_core::output::Renderer::new(mode)
-                    .with_theme(theme)
-                    .with_yes(cli.yes)
-                    .with_preview(is_preview);
-                fallback_renderer.write_error_for(&e);
+                make_renderer().write_error_for(&e);
                 std::process::exit(1);
             }
         }
