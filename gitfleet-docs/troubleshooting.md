@@ -2,17 +2,31 @@
 
 ## Command Not Found
 
-Cargo installs binaries into `~/.cargo/bin`. Make sure that directory is on
-`PATH`:
+The installer puts Gitfleet into `~/.local/bin`, or into
+`%LOCALAPPDATA%\Programs\Gitfleet\bin` on Windows, and Cargo puts it into
+`~/.cargo/bin`. Make sure that the one you use is on `PATH`:
 
 ```bash
-export PATH="$HOME/.cargo/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 ```
+
+When both have a copy, the folder that comes first on `PATH` wins. Remove the
+other copy, for example with `cargo uninstall gitfleet`.
 
 Refresh a local install after pulling source changes:
 
 ```bash
 cargo install --path gitfleet --force
+```
+
+## The Installer Says That Gitfleet Does Not Start
+
+Releases up to 0.2.0 need glibc 2.39 or newer on Linux, which Debian 12 and
+Ubuntu 22.04 do not have. Later releases need glibc 2.28. Install a newer release
+when there is one, or build Gitfleet with Cargo:
+
+```bash
+cargo install --locked --git https://github.com/airscripts/gitfleet gitfleet
 ```
 
 ## Wrong Provider or Account
