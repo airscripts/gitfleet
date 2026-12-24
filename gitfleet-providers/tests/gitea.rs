@@ -795,6 +795,41 @@ async fn a_draft_is_made_with_the_words_that_mark_one() {
 }
 
 #[tokio::test]
+async fn a_title_that_marks_a_draft_is_sent_as_it_is() {
+    let cases = [
+        ("WIP: Faster search", true, "WIP: Faster search"),
+        ("wip:Faster search", true, "wip:Faster search"),
+        ("[WIP] Faster search", true, "[WIP] Faster search"),
+        ("WIPE the cache", true, "WIP: WIPE the cache"),
+        ("Faster search", false, "Faster search"),
+    ];
+
+    for (title, draft, sent) in cases {
+        let server = MockServer::start().await;
+
+        Mock::given(method("POST"))
+            .and(path("/api/v1/repos/org/repo/pulls"))
+            .and(body_json(json!({
+                "title": sent,
+                "head": "faster",
+                "base": "main",
+                "body": ""
+            })))
+            .respond_with(ResponseTemplate::new(201).set_body_json(pull(5)))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        provider(Flavor::Forgejo, &server)
+            .change_ops()
+            .unwrap()
+            .create_change("org/repo", title, "faster", "main", None, draft)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn a_merge_names_the_commit_that_was_looked_at() {
     for (flavor, field) in [(Flavor::Forgejo, "Do"), (Flavor::Gitea, "do")] {
         let server = MockServer::start().await;

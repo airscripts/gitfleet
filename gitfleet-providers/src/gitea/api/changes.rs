@@ -12,6 +12,15 @@ use crate::path::repo_path;
 /// server chose other words.
 const DRAFT_PREFIX: &str = "WIP: ";
 
+/// The words that both servers know without further configuration, in any case.
+const DRAFT_MARKS: [&str; 2] = ["WIP:", "[WIP]"];
+
+fn marks_draft(title: &str) -> bool {
+    let title = title.trim_start().to_ascii_uppercase();
+
+    DRAFT_MARKS.iter().any(|mark| title.starts_with(mark))
+}
+
 #[derive(serde::Deserialize)]
 struct WirePull {
     number: u64,
@@ -138,7 +147,7 @@ impl ChangeOps for ProviderClient {
         body: Option<&str>,
         draft: bool,
     ) -> Result<PullRequest, GitfleetError> {
-        let title = if draft {
+        let title = if draft && !marks_draft(title) {
             format!("{DRAFT_PREFIX}{title}")
         } else {
             title.to_string()
