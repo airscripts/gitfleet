@@ -33,7 +33,8 @@ request shape.
 
 ## Provider Support
 
-GitHub and GitLab both expose raw API capability.
+All providers expose raw API capability. For Forgejo and Gitea, the path starts
+after `/api/v1`, for example `/version`.
 
 ## Safety Notes
 

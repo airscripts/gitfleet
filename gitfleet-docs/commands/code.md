@@ -29,7 +29,8 @@ know the path.
 
 ## Provider Support
 
-GitHub and GitLab both support code operations.
+All providers support viewing files. GitHub, GitLab, and Gitea 29 or newer support
+code search. Forgejo reports it as unsupported.
 
 ## Safety Notes
 

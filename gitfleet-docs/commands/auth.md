@@ -30,6 +30,8 @@ save the token.
 
 - `gitfleet auth login`
 - `gitfleet auth login --provider gitlab --host git.example.com --profile work-gitlab`
+- `gitfleet auth login --provider forgejo --profile codeberg`
+- `gitfleet auth login --provider gitea --host git.example.com:8443/git --profile home`
 - `gitfleet auth status`
 - `gitfleet auth status --capabilities`
 - `gitfleet auth token`
@@ -41,8 +43,8 @@ save the token.
 
 ## Provider Support
 
-Authentication is Gitfleet infrastructure and supports GitHub and GitLab
-profiles.
+Authentication is Gitfleet infrastructure and supports GitHub,
+GitLab, Forgejo, and Gitea profiles.
 
 ## Safety Notes
 
@@ -51,8 +53,8 @@ for automation.
 
 ## JSON/Automation Notes
 
-Use `GITFLEET_GITHUB_TOKEN`, `GITFLEET_GITLAB_TOKEN`, and `GITFLEET_PROFILE` in
-CI. `auth status` performs a live check of the active profile and exits
+Use `GITFLEET_GITHUB_TOKEN`, `GITFLEET_GITLAB_TOKEN`, `GITFLEET_FORGEJO_TOKEN`,
+`GITFLEET_GITEA_TOKEN`, and `GITFLEET_PROFILE` in CI. `auth status` performs a live check of the active profile and exits
 non-zero when the active token is missing or rejected by the provider. Use
 `--json` for health checks that need active profile, provider, host, token
 source, validation state, user, scopes, and configured profiles. See

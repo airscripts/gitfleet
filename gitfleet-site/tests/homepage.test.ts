@@ -8,7 +8,7 @@ describe("homepage build output", () => {
   it("uses the expected document metadata", () => {
     expect(html).toContain("<title>Gitfleet</title>");
     expect(html).toContain(
-      'content="Gitfleet is a provider-neutral CLI for managing repositories across GitHub and GitLab."',
+      'content="Gitfleet is a provider-neutral CLI for managing repositories across GitHub, GitLab, Forgejo, and Gitea."',
     );
   });
 

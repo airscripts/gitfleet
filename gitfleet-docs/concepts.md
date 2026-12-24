@@ -1,7 +1,7 @@
 # Concepts
 
 Gitfleet treats repository work as a fleet-management problem. A team may have
-repositories on GitHub, GitLab, hosted enterprise instances, or multiple
+repositories on GitHub, GitLab, Forgejo, Gitea, hosted enterprise instances, or multiple
 accounts. Gitfleet provides one command vocabulary for common repository
 operations while preserving provider-specific limits.
 
@@ -32,6 +32,7 @@ Examples:
   unsupported.
 - GitLab supports protected tags through `policy tag-protection`; GitHub users
   should use `govern` rulesets where appropriate.
+- Gitea 29 supports code search; Forgejo reports it as unsupported.
 
 This matters for automation. A script can select a profile, run a command, and
 receive a clear unsupported-capability failure instead of getting a hidden
@@ -41,7 +42,7 @@ fallback with provider-specific side effects.
 
 A profile stores the selected provider, host, and credential reference for an
 account. Profiles let you switch between personal, work, enterprise, GitHub,
-and GitLab contexts without changing command names.
+GitLab, Forgejo, and Gitea contexts without changing command names.
 
 Profiles are also how Gitfleet avoids guessing. If a repository remote points to
 an enterprise host, the matching profile should point at that same host. If a
@@ -64,6 +65,8 @@ Workspace targets may be provider-qualified:
 github@github.com:owner/repository
 github@github.example.com:platform/repository
 gitlab@gitlab.com:group/project
+forgejo@codeberg.org:owner/repository
+gitea@git.example.com:8443:owner/repository
 ```
 
 ## Output Model

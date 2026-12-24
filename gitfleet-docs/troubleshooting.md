@@ -57,7 +57,7 @@ operation. Confirm provider support with `gitfleet auth status` and see
 [Providers](./providers.md).
 
 Common examples are GitHub wiki operations, GitLab discussions, GitLab
-repository secrets, and GitHub protected-tag operations. Those are provider
+repository secrets, GitHub protected-tag operations, and Forgejo code search. Those are provider
 capability differences, not local installation problems.
 
 ## Authentication Fails
@@ -65,6 +65,30 @@ capability differences, not local installation problems.
 Confirm the token has the required provider permissions, the selected host is
 correct, and automation has exported the expected `GITFLEET_*_TOKEN` variable.
 Use `--debug` for redacted diagnostics.
+
+## Unsupported Git Provider Host
+
+Gitfleet has no profile for the server of the current folder. Add one, and name
+what runs there:
+
+```bash
+gitfleet auth login --provider forgejo --host git.example.com --profile home
+```
+
+Include the port and the path when the server has them, such as
+`git.example.com:8443` or `example.com/git`.
+
+## The Repository Is on Another Server
+
+The current folder belongs to another server than the selected profile. Run
+`gitfleet auth detect` to switch, set `GITFLEET_PROFILE` for one command, or pass
+`--repo` when you mean the selected profile.
+
+## A Forgejo or Gitea Server Redirects Elsewhere
+
+Gitfleet does not send a token to another address. Log in again with the address
+that the message names. This also happens when a server moved from HTTP to HTTPS,
+or from one hostname to another.
 
 ## JSON Automation Fails on Destructive Commands
 

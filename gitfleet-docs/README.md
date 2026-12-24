@@ -16,7 +16,7 @@ provider expectations.
 - [Authentication](./authentication.md) covers profiles, tokens, and hosts.
 - [Configuration](./configuration.md) lists supported configuration and
   environment variables.
-- [Providers](./providers.md) describes GitHub and GitLab support.
+- [Providers](./providers.md) describes GitHub, GitLab, Forgejo, and Gitea support.
 - [Output](./output.md) explains human output, JSON output, debug logs, and
   terminal themes.
 - [Safety](./safety.md) documents confirmations, `--yes`, and `--dry-run`.

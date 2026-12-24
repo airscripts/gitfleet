@@ -22,6 +22,15 @@ provider, host, token source, whether a token is configured, whether the live
 validation succeeded, and the authenticated user when available. It exits
 non-zero when the active token is missing or invalid.
 
+Without `--provider`, Gitfleet knows `github.com`, `gitlab.com`, `codeberg.org`, and
+`gitea.com`. Name the provider for any other host.
+
+## Git Credentials
+
+`auth setup-git` makes Git ask Gitfleet for the password of the active server.
+Gitfleet answers only for the same scheme, host, and port as in a profile, so an
+unencrypted remote does not receive the token of an HTTPS server.
+
 ## Token Storage
 
 Profile metadata is stored at `~/.config/gitfleet/credentials.toml` with mode
@@ -63,7 +72,13 @@ For headless systems and CI, set a provider token through the environment:
 ```bash
 export GITFLEET_GITHUB_TOKEN=github_pat_...
 export GITFLEET_GITLAB_TOKEN=glpat-...
+export GITFLEET_FORGEJO_TOKEN=...
+export GITFLEET_GITEA_TOKEN=...
 ```
+
+These tokens are used for the default host of a provider only: `codeberg.org` for
+Forgejo and `gitea.com` for Gitea. A server of your own needs a profile with a
+stored token.
 
 Use `GITFLEET_PROFILE` when automation needs a named profile. Destructive JSON
 or non-interactive operations require `--yes`.
@@ -95,3 +110,19 @@ template synchronization needs API access that can read and write project
 labels.
 
 Do not grant GitLab `sudo` or `admin_mode` for normal Gitfleet use.
+
+Forgejo and Gitea create tokens under Settings, Applications. Each permission is
+`read` or `write`, and `write` includes `read`:
+
+| Commands | Permissions |
+| -------- | ----------- |
+| `auth login`, `auth status` | `read:user` |
+| `repo list`, `repo view`, `code view`, `search repos` | `read:user`, `read:repository` |
+| `repo create`, `repo edit`, `repo delete`, `repo fork create` | `write:user`, `write:repository` |
+| The same for an organization | `write:organization` in addition |
+| `label` | `write:issue`, `read:repository` |
+| `search issues` | `read:issue`, `read:repository` |
+| `repo star`, `identity` | `write:user` |
+
+A token can also be limited to public repositories. Private ones then look as if
+they did not exist.

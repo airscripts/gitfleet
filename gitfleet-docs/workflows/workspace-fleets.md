@@ -23,7 +23,12 @@ Workspace targets may include provider and host:
 github@github.com:owner/repository
 github@github.example.com:platform/repository
 gitlab@gitlab.com:group/project
+forgejo@codeberg.org:owner/repository
+gitea@git.example.com:8443:owner/repository
 ```
+
+For Forgejo and Gitea, the host is written as in the profile, with the port and the
+path of the server.
 
 Repositories that do not match the active profile provider and host are reported
 as skipped.
