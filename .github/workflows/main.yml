@@ -2,6 +2,12 @@ name: Main
 
 on:
   workflow_dispatch:
+    inputs:
+      systems:
+        description: Test On Every System
+        required: false
+        type: boolean
+        default: false
 
   push:
     branches: [main]
