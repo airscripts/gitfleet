@@ -414,6 +414,37 @@ mod tests {
     }
 
     #[test]
+    #[serial_test::serial]
+    fn a_profile_without_a_host_is_for_the_default_one() {
+        with_profiles(&[], || {
+            crate::config::write("provider", "forgejo").unwrap();
+
+            let context = crate::config::resolve_provider_context().unwrap();
+            let found = repository_ref_from_remote("https://codeberg.org/o/r").unwrap();
+
+            assert_eq!(context.provider, ProviderId::Forgejo);
+            assert_eq!(context.host, "codeberg.org");
+            assert_eq!(found.host, context.host);
+            assert_eq!(crate::config::read("provider").as_deref(), Some("forgejo"));
+
+            assert!(repository_ref_from_remote("http://codeberg.org:3000/o/r").is_err());
+            assert!(crate::config::write("provider", "forge").is_err());
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn a_stored_token_does_not_move_to_another_provider() {
+        with_profiles(&[("work", "github", "github.com")], || {
+            assert!(crate::config::write("provider", "gitea").is_err());
+
+            let context = crate::config::resolve_provider_context().unwrap();
+
+            assert_eq!(context.provider, ProviderId::GitHub);
+        });
+    }
+
+    #[test]
     fn a_broken_remote_does_not_repeat_its_password() {
         let error = RemoteUrl::parse("https://user:secret@:port/org/repo").unwrap_err();
 

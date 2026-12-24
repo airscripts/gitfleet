@@ -16,6 +16,8 @@ Semantic Versioning.
 
 ### Changed
 
+- `gitfleet config set provider` chooses the provider of a profile without a token
+  or a host, so that a token variable is enough for GitLab, Forgejo, and Gitea.
 - The provider of the current folder is looked up in the profiles before the public
   hosts, and an unknown host says how to add a profile.
 - The Linux binaries run on glibc 2.28 and newer, such as Debian 10 and Ubuntu
@@ -23,10 +25,10 @@ Semantic Versioning.
 
 ### Fixed
 
-- The repository of an SSH remote with a port, such as
-  `ssh://git@git.example.com:2222/owner/repository.git`, no longer includes the
 - Raw API requests refuse a path with backslashes, which could leave the API of the
   provider.
+- The repository of an SSH remote with a port, such as
+  `ssh://git@git.example.com:2222/owner/repository.git`, no longer includes the
   port.
 
 ### Security

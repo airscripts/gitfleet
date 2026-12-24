@@ -439,11 +439,13 @@ pub fn find_profile_for_remote(
         .profiles
         .iter()
         .filter_map(|(name, profile)| {
-            let address = ServerAddress::parse(profile.host.as_deref()?).ok()?;
+            let provider = profile_provider(profile)?;
+            let host = profile.host.as_deref().unwrap_or(provider.default_host());
+            let address = ServerAddress::parse(host).ok()?;
 
             let found = ProfileForRemote {
                 name: name.clone(),
-                provider: profile_provider(profile)?,
+                provider,
                 host: address.to_string(),
                 repository_path: address.repository_path(remote)?,
             };
@@ -552,6 +554,7 @@ pub fn read(key: &str) -> Option<String> {
     match key {
         "token" => profile.token.clone(),
         "host" => profile.host.clone(),
+        "provider" => profile.provider.clone(),
         _ => profile.extra.get(key).cloned(),
     }
 }
@@ -569,6 +572,7 @@ pub fn write(key: &str, value: &str) -> Result<(), ConfigError> {
         match key {
             "token" => profile.token = Some(value.to_string()),
             "host" => profile.host = Some(value.to_string()),
+            "provider" => set_provider(profile, value)?,
             _ => {
                 profile.extra.insert(key.to_string(), value.to_string());
             }
@@ -576,6 +580,25 @@ pub fn write(key: &str, value: &str) -> Result<(), ConfigError> {
 
         Ok(())
     })
+}
+
+/// Makes a profile that takes its token from the environment, without a prompt.
+fn set_provider(profile: &mut Profile, name: &str) -> Result<(), ConfigError> {
+    let provider = ProviderId::from_name(name)
+        .ok_or_else(|| ConfigError::new(format!("Unsupported provider '{name}'.")))?;
+
+    // The token and the host belong to the old provider, and must not go to the new one.
+    if profile_provider(profile) != Some(provider)
+        && (profile.token.is_some() || profile.host.is_some())
+    {
+        return Err(ConfigError::new(
+            "The provider of a profile with a token or a host cannot be changed. Add a profile with `gitfleet auth login`.",
+        ));
+    }
+
+    profile.provider = Some(provider.name().to_string());
+
+    Ok(())
 }
 
 pub fn unset(key: &str) -> Result<(), ConfigError> {
@@ -589,6 +612,10 @@ pub fn unset(key: &str) -> Result<(), ConfigError> {
         match key {
             "token" => profile.token = None,
             "host" => profile.host = None,
+            "provider" => {
+                set_provider(profile, ProviderId::GitHub.name())?;
+                profile.provider = None;
+            }
             _ => {
                 if profile.extra.remove(key).is_none() {
                     return Err(ConfigError::new(crate::constants::ERROR_UNSUPPORTED_KEY));

@@ -1,6 +1,6 @@
 use gitfleet_core::errors::{ConfigError, GitfleetError, UnprocessableError};
 use gitfleet_core::provider::ProviderContext;
-use gitfleet_core::repository::RepositoryRef;
+use gitfleet_core::repository::{RemoteUrl, RepositoryRef};
 
 pub fn resolve_repo(repo: &Option<String>) -> Result<String, GitfleetError> {
     match repo {
@@ -11,11 +11,24 @@ pub fn resolve_repo(repo: &Option<String>) -> Result<String, GitfleetError> {
             let parsed = gitfleet_core::repository::repository_ref_from_remote(&remote)?;
             let context = gitfleet_core::config::resolve_provider_context()?;
 
-            require_same_server(&parsed, &context)?;
+            let remote = RemoteUrl::parse(&remote)?;
+            let profiles = Profiles {
+                has_any: !gitfleet_core::config::list_profiles()?.is_empty(),
+                has_matching: gitfleet_core::config::find_profile_for_remote(&remote)?.is_some(),
+            };
+
+            require_same_server(&parsed, &context, profiles)?;
 
             Ok(parsed.full_name())
         }
     }
+}
+
+/// Which profiles there are for a remote, because that decides what helps when it is refused.
+#[derive(Clone, Copy)]
+struct Profiles {
+    has_any: bool,
+    has_matching: bool,
 }
 
 /// A command talks to the server of the active profile. For a folder from another one, it would
@@ -25,6 +38,7 @@ pub fn resolve_repo(repo: &Option<String>) -> Result<String, GitfleetError> {
 fn require_same_server(
     repository: &RepositoryRef,
     context: &ProviderContext,
+    profiles: Profiles,
 ) -> Result<(), ConfigError> {
     let is_same = repository.provider == context.provider
         && repository.host.eq_ignore_ascii_case(&context.host);
@@ -37,13 +51,39 @@ fn require_same_server(
     }
 
     Err(ConfigError::new(format!(
-        "This repository is on {} ({}), but the active profile '{}' is for {} ({}). Run `gitfleet auth detect` to switch, or choose a repository with --repo.",
+        "This repository is on {} ({}), but the active profile '{}' is for {} ({}). {}, or use --repo for a repository on {}.",
         repository.host,
         repository.provider.name(),
         context.profile_name,
         context.host,
         context.provider.name(),
+        way_to_switch(repository, profiles),
+        context.host,
     )))
+}
+
+fn way_to_switch(repository: &RepositoryRef, profiles: Profiles) -> String {
+    if profiles.has_matching {
+        return "Run `gitfleet auth detect` to switch".to_string();
+    }
+
+    let provider = repository.provider;
+    let login = format!(
+        "gitfleet auth login --provider {} --host {} --profile {}",
+        provider.name(),
+        repository.host,
+        repository.host,
+    );
+
+    if profiles.has_any {
+        return format!("Add a profile with `{login}` and switch with `gitfleet auth detect`");
+    }
+
+    format!(
+        "Add a profile with `{login}`, or run `gitfleet config set provider {}` to take the token from {}",
+        provider.name(),
+        provider.token_variable(),
+    )
 }
 
 pub fn split_repo(repo: &str) -> Result<(&str, &str), GitfleetError> {
@@ -80,7 +120,45 @@ mod tests {
             capabilities: vec![],
         };
 
-        require_same_server(&repository, &context)
+        let profiles = Profiles {
+            has_any: true,
+            has_matching: true,
+        };
+
+        require_same_server(&repository, &context, profiles)
+    }
+
+    #[test]
+    fn the_advice_fits_the_profiles_that_exist() {
+        let advice = |has_any, has_matching| {
+            let repository = RepositoryRef {
+                provider: ProviderId::Forgejo,
+                host: "codeberg.org".to_string(),
+                namespace: "org".to_string(),
+                name: "repo".to_string(),
+            };
+
+            way_to_switch(
+                &repository,
+                Profiles {
+                    has_any,
+                    has_matching,
+                },
+            )
+        };
+
+        let login = "gitfleet auth login --provider forgejo --host codeberg.org";
+
+        assert!(!advice(true, true).contains("auth login"));
+
+        assert!(advice(true, false).contains(login));
+        assert!(advice(true, false).contains("auth detect"));
+        assert!(!advice(true, false).contains("config set"));
+
+        assert!(advice(false, false).contains(login));
+        assert!(advice(false, false).contains("gitfleet config set provider forgejo"));
+        assert!(advice(false, false).contains("GITFLEET_FORGEJO_TOKEN"));
+        assert!(!advice(false, false).contains("auth detect"));
     }
 
     #[test]

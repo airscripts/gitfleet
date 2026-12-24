@@ -45,7 +45,8 @@ a port. GitHub and GitLab are also known by their hostname alone.
 
 A command always talks to the server of the selected profile. When the folder
 belongs to another server and one of the two is Forgejo or Gitea, the command stops
-and asks you to switch with `gitfleet auth detect` or to pass `--repo`.
+and says how to add a profile or switch to it. `--repo` names a repository on the
+server of the selected profile.
 
 ## Environment Variables
 
