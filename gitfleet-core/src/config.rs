@@ -244,27 +244,17 @@ pub fn resolve_provider_context() -> Result<ProviderContext, ConfigError> {
         extra: Default::default(),
     });
 
-    let provider = match profile.provider.as_deref() {
-        Some("github") | None => ProviderId::GitHub,
-        Some("gitlab") => ProviderId::GitLab,
-        Some(provider) => {
-            return Err(ConfigError::new(format!(
-                "Unsupported provider '{provider}' in profile '{profile_name}'."
-            )));
-        }
-    };
+    let provider = profile_provider(&profile).ok_or_else(|| {
+        ConfigError::new(format!(
+            "Unsupported provider '{}' in profile '{profile_name}'.",
+            profile.provider.as_deref().unwrap_or_default()
+        ))
+    })?;
 
-    let host = normalize_host(profile.host.as_deref().unwrap_or(match provider {
-        ProviderId::GitHub => "github.com",
-        ProviderId::GitLab => "gitlab.com",
-    }))?;
+    let host = normalize_host(profile.host.as_deref().unwrap_or(provider.default_host()))?;
 
-    let environment_token = match provider {
-        ProviderId::GitHub => std::env::var("GITFLEET_GITHUB_TOKEN").ok(),
-        ProviderId::GitLab => std::env::var("GITFLEET_GITLAB_TOKEN").ok(),
-    }
-    .filter(|token| !token.is_empty())
-    .filter(|_| host.eq_ignore_ascii_case(default_host(provider)));
+    let environment_token =
+        environment_token(provider).filter(|_| host.eq_ignore_ascii_case(provider.default_host()));
 
     let (token, token_source) = match (profile.token, environment_token) {
         (Some(token), _) => (Some(token), TokenSource::Profile),
@@ -282,6 +272,20 @@ pub fn resolve_provider_context() -> Result<ProviderContext, ConfigError> {
     })
 }
 
+/// A profile without a provider is from before Gitfleet knew more than GitHub.
+fn profile_provider(profile: &Profile) -> Option<ProviderId> {
+    match profile.provider.as_deref() {
+        Some(name) => ProviderId::from_name(name),
+        None => Some(ProviderId::GitHub),
+    }
+}
+
+fn environment_token(provider: ProviderId) -> Option<String> {
+    std::env::var(provider.token_variable())
+        .ok()
+        .filter(|token| !token.is_empty())
+}
+
 pub fn get_provider_token_optional(provider: ProviderId) -> Option<String> {
     if let Ok(context) = resolve_provider_context()
         && context.provider == provider
@@ -289,12 +293,7 @@ pub fn get_provider_token_optional(provider: ProviderId) -> Option<String> {
         return context.token;
     }
 
-    let environment_token = match provider {
-        ProviderId::GitHub => std::env::var("GITFLEET_GITHUB_TOKEN").ok(),
-        ProviderId::GitLab => std::env::var("GITFLEET_GITLAB_TOKEN").ok(),
-    };
-
-    environment_token.filter(|token| !token.is_empty())
+    environment_token(provider)
 }
 
 pub fn get_token_for_host(host: &str) -> Option<String> {
@@ -308,26 +307,11 @@ pub fn get_token_for_host(host: &str) -> Option<String> {
 
     let profile_name = find_profile_by_host(&normalized_host).ok().flatten()?;
     let profile = get_profile(&profile_name).ok().flatten()?;
-    let provider = match profile.provider.as_deref() {
-        Some("github") | None => ProviderId::GitHub,
-        Some("gitlab") => ProviderId::GitLab,
-        Some(_) => return None,
-    };
-
-    let environment_token = match provider {
-        ProviderId::GitHub => std::env::var("GITFLEET_GITHUB_TOKEN").ok(),
-        ProviderId::GitLab => std::env::var("GITFLEET_GITLAB_TOKEN").ok(),
-    };
+    let provider = profile_provider(&profile)?;
 
     profile.token.or_else(|| {
-        let default_host = match provider {
-            ProviderId::GitHub => "github.com",
-            ProviderId::GitLab => "gitlab.com",
-        };
-
-        (normalized_host.eq_ignore_ascii_case(default_host))
-            .then(|| environment_token.filter(|token| !token.is_empty()))
-            .flatten()
+        environment_token(provider)
+            .filter(|_| normalized_host.eq_ignore_ascii_case(provider.default_host()))
     })
 }
 
@@ -744,13 +728,6 @@ fn delete_token(profile: &str) -> Result<(), ConfigError> {
                 )))
             }
         }
-    }
-}
-
-fn default_host(provider: ProviderId) -> &'static str {
-    match provider {
-        ProviderId::GitHub => "github.com",
-        ProviderId::GitLab => "gitlab.com",
     }
 }
 

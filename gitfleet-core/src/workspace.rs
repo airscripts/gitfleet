@@ -216,15 +216,11 @@ fn parse_repository_with_defaults(
             .to_string();
 
         let path = caps.get(3).expect("capture group 3 matches path").as_str();
-        let provider = match provider_str.as_str() {
-            "github" => ProviderId::GitHub,
-            "gitlab" => ProviderId::GitLab,
-            _ => {
-                return Err(GitfleetError::new(format!(
-                    "Unsupported repository provider \"{provider_str}\"."
-                )));
-            }
-        };
+        let provider = ProviderId::from_name(&provider_str).ok_or_else(|| {
+            GitfleetError::new(format!(
+                "Unsupported repository provider \"{provider_str}\"."
+            ))
+        })?;
 
         let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
 

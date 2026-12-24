@@ -22,10 +22,7 @@ impl App {
             profile_name: gitfleet_core::constants::DEFAULT_PROFILE_NAME.to_string(),
             provider: provider_id,
 
-            host: match provider_id {
-                ProviderId::GitHub => "github.com".to_string(),
-                ProviderId::GitLab => "gitlab.com".to_string(),
-            },
+            host: provider_id.default_host().to_string(),
 
             token: None,
             token_source: gitfleet_core::provider::TokenSource::None,

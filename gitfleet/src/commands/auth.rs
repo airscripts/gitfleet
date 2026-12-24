@@ -162,16 +162,11 @@ pub async fn run(cmd: AuthCommand, app: &App) -> Result<(), GitfleetError> {
                         _ => ProviderId::GitHub,
                     });
 
-            let host = host.unwrap_or_else(|| match provider {
-                ProviderId::GitHub => "github.com".to_string(),
-                ProviderId::GitLab => "gitlab.com".to_string(),
-            });
-            let host = gitfleet_core::config::normalize_host(&host)?;
+            let host = gitfleet_core::config::normalize_host(
+                host.as_deref().unwrap_or(provider.default_host()),
+            )?;
 
-            let provider_name = match provider {
-                ProviderId::GitHub => "github",
-                ProviderId::GitLab => "gitlab",
-            };
+            let provider_name = provider.name();
 
             let token = gitfleet_core::prompt::prompt_password("Enter provider token:")?;
             let token = token.trim().to_string();

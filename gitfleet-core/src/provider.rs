@@ -18,6 +18,39 @@ pub enum ProviderId {
     GitLab,
 }
 
+impl ProviderId {
+    pub const ALL: &'static [ProviderId] = &[ProviderId::GitHub, ProviderId::GitLab];
+
+    /// The name in profiles, qualified repositories, and output.
+    pub const fn name(self) -> &'static str {
+        match self {
+            ProviderId::GitHub => "github",
+            ProviderId::GitLab => "gitlab",
+        }
+    }
+
+    pub const fn default_host(self) -> &'static str {
+        match self {
+            ProviderId::GitHub => "github.com",
+            ProviderId::GitLab => "gitlab.com",
+        }
+    }
+
+    pub const fn token_variable(self) -> &'static str {
+        match self {
+            ProviderId::GitHub => "GITFLEET_GITHUB_TOKEN",
+            ProviderId::GitLab => "GITFLEET_GITLAB_TOKEN",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|provider| provider.name() == name)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenSource {
     Environment,
@@ -44,10 +77,7 @@ impl ProviderContext {
 
 impl fmt::Display for ProviderId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ProviderId::GitHub => write!(f, "github"),
-            ProviderId::GitLab => write!(f, "gitlab"),
-        }
+        f.write_str(self.name())
     }
 }
 
