@@ -2237,3 +2237,92 @@ token = "secret-x"
         .success()
         .stdout(predicate::str::contains("Switched to profile 'x'"));
 }
+
+/// Secrets come in through standard input, reach the server as they are, and show up nowhere else.
+#[test]
+fn secret_values_come_from_standard_input_and_stay_out_of_the_output() {
+    use wiremock::matchers::{body_partial_json, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(MockServer::start());
+
+    let mocks = [
+        (
+            "actions/secrets/KEY",
+            serde_json::json!({ "data": "top\nvalue" }),
+        ),
+        (
+            "actions/variables/KEY",
+            serde_json::json!({ "value": "top\nvalue" }),
+        ),
+        (
+            "hooks",
+            serde_json::json!({ "config": { "secret": "top\nvalue" } }),
+        ),
+    ];
+
+    for (endpoint, body) in mocks {
+        let verb = if endpoint.contains("secrets") {
+            "PUT"
+        } else {
+            "POST"
+        };
+        let hook = serde_json::json!({ "id": 1, "type": "forgejo", "events": ["push"] });
+
+        runtime.block_on(
+            Mock::given(method(verb))
+                .and(path(format!("/api/v1/repos/org/repo/{endpoint}")))
+                .and(body_partial_json(body))
+                .respond_with(ResponseTemplate::new(201).set_body_json(hook))
+                .expect(2)
+                .mount(&server),
+        );
+    }
+
+    let home = tempfile::tempdir().unwrap();
+    let clone = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+    make_clone(clone.path(), &format!("{}/org/repo.git", server.uri()));
+
+    let credentials = format!(
+        "active_profile = \"f\"\n\n[profiles.f]\nprovider = \"forgejo\"\nhost = \"{}\"\ntoken = \"secret-f\"\n",
+        server.uri()
+    );
+
+    std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
+
+    let commands: [&[&str]; 3] = [
+        &["secret", "set", "KEY"],
+        &["variable", "set", "KEY"],
+        &[
+            "webhook",
+            "create",
+            "--url",
+            "https://example.com",
+            "--events",
+            "push",
+            "--secret-stdin",
+        ],
+    ];
+
+    for command in commands {
+        for flag in ["--json", "--debug"] {
+            in_clone(home.path(), clone.path(), command)
+                .arg(flag)
+                .write_stdin("top\nvalue\n")
+                .assert()
+                .success()
+                .stdout(predicate::str::contains("top").not())
+                .stderr(predicate::str::contains("top").not());
+        }
+
+        in_clone(home.path(), clone.path(), command)
+            .write_stdin("")
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("standard input"));
+    }
+}
