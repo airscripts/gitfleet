@@ -716,6 +716,28 @@ mod unix {
     }
 
     #[test]
+    fn an_interruption_does_not_stop_the_way_back() {
+        let release = Release::new();
+        let old = release.write_older_programs();
+
+        // Ctrl+C reaches the installer and the command that it runs.
+        let mv = r#"
+            case "$2" in
+                *.gf.*.old) kill -TERM $PPID $$ ;;
+                *.gitfleet.*) exit 1 ;;
+            esac
+
+            exec /bin/mv "$@""#;
+
+        assert_refused(
+            &release.install_with_commands(&[("mv", mv)]),
+            "Cannot write to",
+        );
+
+        release.assert_programs(&old);
+    }
+
+    #[test]
     fn an_alias_that_cannot_be_put_back_is_kept() {
         let release = Release::new();
         let old = release.write_older_programs();

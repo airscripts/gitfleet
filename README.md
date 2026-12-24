@@ -3,8 +3,8 @@
 [![Main](https://github.com/airscripts/gitfleet/actions/workflows/main.yml/badge.svg)](https://github.com/airscripts/gitfleet/actions/workflows/main.yml)
 [![Coverage](https://img.shields.io/badge/coverage-86.48%25-brightgreen)](https://github.com/airscripts/gitfleet/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![LOC](https://img.shields.io/badge/loc-55901-blue)](gitfleet-scripts/loc.sh)
-[![Tests](https://img.shields.io/badge/tests-1838-blue)](gitfleet-scripts/tests.sh)
+[![LOC](https://img.shields.io/badge/loc-55918-blue)](gitfleet-scripts/loc.sh)
+[![Tests](https://img.shields.io/badge/tests-1839-blue)](gitfleet-scripts/tests.sh)
 
 Command every repository as one fleet.
 
