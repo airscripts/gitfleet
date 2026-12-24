@@ -2,7 +2,7 @@ use gitfleet_core::errors::GitfleetError;
 use gitfleet_core::types::CodespaceSummary;
 
 use crate::github::client::ProviderClient;
-use crate::path::repo_path;
+use crate::path::{encode_segment, repo_path};
 
 pub struct CodespacesApi;
 
@@ -88,7 +88,7 @@ impl CodespacesApi {
     }
 
     pub async fn delete(client: &ProviderClient, codespace_id: &str) -> Result<(), GitfleetError> {
-        let endpoint = format!("/user/codespaces/{codespace_id}");
+        let endpoint = format!("/user/codespaces/{}", encode_segment(codespace_id));
 
         client
             .request_token_required(reqwest::Method::DELETE, &endpoint, None, None, None)

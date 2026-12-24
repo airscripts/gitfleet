@@ -32,9 +32,9 @@ struct Profiles {
 }
 
 /// A command talks to the server of the active profile. For a folder from another one, it would
-/// change whatever has the same name there.
-///
-/// Between GitHub and GitLab this was never refused, and scripts may rely on it.
+/// change whatever has the same name there: a secret would be uploaded to it, or a release
+/// deleted from it. That holds between GitHub and GitLab too, where a mirror of the same
+/// name is common.
 fn require_same_server(
     repository: &RepositoryRef,
     context: &ProviderContext,
@@ -43,10 +43,7 @@ fn require_same_server(
     let is_same = repository.provider == context.provider
         && repository.host.eq_ignore_ascii_case(&context.host);
 
-    let is_checked =
-        repository.provider.has_server_address() || context.provider.has_server_address();
-
-    if is_same || !is_checked {
+    if is_same {
         return Ok(());
     }
 
@@ -180,9 +177,15 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_of_gitlab_still_works_with_a_github_profile() {
+    fn a_folder_of_gitlab_is_refused_with_a_github_profile() {
         let gitlab = (ProviderId::GitLab, "gitlab.com");
+        let github = (ProviderId::GitHub, "github.com");
 
-        assert!(check(gitlab, (ProviderId::GitHub, "github.com")).is_ok());
+        let error = check(gitlab, github).unwrap_err().to_string();
+
+        assert!(error.contains("gitlab.com (gitlab)"), "{error}");
+        assert!(error.contains("--repo"), "{error}");
+        assert!(check(github, gitlab).is_err());
+        assert!(check(github, (ProviderId::GitHub, "GitHub.com")).is_ok());
     }
 }

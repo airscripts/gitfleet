@@ -12,6 +12,13 @@ describe("homepage build output", () => {
     );
   });
 
+  it("points link previews at an absolute cover address", () => {
+    const cover = "https://gitfleet.airscript.it/cover.png";
+
+    expect(html).toContain(`<meta property="og:image" content="${cover}">`);
+    expect(html).toContain(`<meta name="twitter:image" content="${cover}">`);
+  });
+
   it("renders the GITFLEET banner as font-independent SVG geometry", () => {
     expect(html).toContain('class="ascii-title"');
     expect(html).toContain('data-ascii-banner="vector"');

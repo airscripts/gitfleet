@@ -20,15 +20,17 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         name: Checkout Code
 
         with:
+          persist-credentials: false
           ref: ${{ inputs.ref || github.ref }}
 
       - name: Install Agentskill
         env:
           AGENTSKILL_VERSION: "2.1.0"
+          AGENTSKILL_SHA256: 542966550df40446ac20c8f8a5cf89b7759147f8cadd22d460c1b3716e1b6ff4
         run: |
           set -euo pipefail
 
@@ -41,20 +43,17 @@ jobs:
           curl --fail --silent --show-error --location \
             "https://github.com/airscripts/agentskill/releases/download/${AGENTSKILL_VERSION}/${archive}" \
             --output "${work}/${archive}"
-          curl --fail --silent --show-error --location \
-            "https://github.com/airscripts/agentskill/releases/download/${AGENTSKILL_VERSION}/SHA256SUMS" \
-            --output "${work}/SHA256SUMS"
 
-          expected="$(awk -v archive="$archive" '$2 == archive { print $1 }' "${work}/SHA256SUMS")"
-          test -n "$expected"
-          printf '%s  %s\n' "$expected" "${work}/${archive}" | sha256sum --check --strict
+          # The digest is pinned here because a list fetched from the same release proves nothing
+          # when the release itself is replaced.
+          printf '%s  %s\n' "$AGENTSKILL_SHA256" "${work}/${archive}" | sha256sum --check --strict
 
           tar -xzf "${work}/${archive}" -C "$work"
           install -m 0755 "${work}/${package}/agentskill" "${work}/bin/agentskill"
           echo "${work}/bin" >> "$GITHUB_PATH"
 
       - id: agentskill
-        uses: airscripts/agentskill/agentskill-actions/validate@2.1.0
+        uses: airscripts/agentskill/agentskill-actions/validate@da6b60abf4210a8a93a4124239d4f643abafc589 # 2.1.0
         name: Validate Agentskill Documents
 
         with:
