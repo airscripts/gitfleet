@@ -37,6 +37,9 @@ membership directly with `access org` or team-level visibility with
 GitHub and GitLab both expose access capabilities. Exact permission names and
 organization or group semantics remain provider-specific.
 
+On GitLab, `--role` takes `guest`, `reporter`, `developer` (or `member`),
+`maintainer` (or `admin`), and `owner` for a group. Any other role is refused.
+
 ## Safety Notes
 
 Removing members is destructive and requires confirmation in human mode or

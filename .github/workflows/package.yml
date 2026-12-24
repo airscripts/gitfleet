@@ -50,20 +50,18 @@ jobs:
             archive: zip
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         name: Checkout Code
 
         with:
+          persist-credentials: false
           ref: ${{ inputs.ref }}
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         name: Install Rust Toolchain
 
         with:
           targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@v2
-        name: Cache Cargo
 
       - if: runner.os == 'Linux'
         run: bash gitfleet-scripts/build-linux.sh ${{ matrix.target }}
@@ -108,20 +106,22 @@ jobs:
         run: |
           set -euo pipefail
 
-          version="${{ inputs.version }}"
-          target="${{ matrix.target }}"
-          package_dir="gitfleet-v${version}-${target}"
-          archive="gitfleet-v${version}-${target}.tar.gz"
+          package_dir="gitfleet-v${VERSION}-${TARGET}"
+          archive="gitfleet-v${VERSION}-${TARGET}.tar.gz"
 
           mkdir -p "$package_dir"
-          cp "target/${target}/release/gitfleet" "$package_dir/"
-          cp "target/${target}/release/gf" "$package_dir/"
+          cp "target/${TARGET}/release/gitfleet" "$package_dir/"
+          cp "target/${TARGET}/release/gf" "$package_dir/"
           cp LICENSE "$package_dir/"
 
           tar -czf "$archive" "$package_dir"
-          bash gitfleet-scripts/verify-release-archive.sh "$archive" "$target"
+          bash gitfleet-scripts/verify-release-archive.sh "$archive" "$TARGET"
 
         name: Package Unix Archive
+
+        env:
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ matrix.target }}
 
       - if: matrix.archive == 'zip'
         shell: pwsh
@@ -129,8 +129,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
 
-          $version = "${{ inputs.version }}"
-          $target = "${{ matrix.target }}"
+          $version = $env:VERSION
+          $target = $env:TARGET
           $packageDir = "gitfleet-v$version-$target"
           $archive = "gitfleet-v$version-$target.zip"
 
@@ -155,7 +155,11 @@ jobs:
 
         name: Package Windows Archive
 
-      - uses: actions/upload-artifact@v7
+        env:
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         name: Upload Release Archive
 
         with:

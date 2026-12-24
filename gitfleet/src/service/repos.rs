@@ -423,7 +423,10 @@ fn build_clone_targets(
             };
             let mut reason = None;
 
-            if repo.fork && !include_forks {
+            if !is_folder_name(&repo.name) {
+                status = CloneStatus::Excluded;
+                reason = Some("Repository name cannot be used as a folder name.".to_string());
+            } else if repo.fork && !include_forks {
                 status = CloneStatus::Excluded;
                 reason = Some("Repository is a fork.".to_string());
             } else if repo.archived && !include_archived {
@@ -445,6 +448,19 @@ fn build_clone_targets(
             }
         })
         .collect()
+}
+
+// The name comes from the server. One that is a path, such as `../other` or `/etc`, would
+// put the clone outside the folder that was asked for.
+fn is_folder_name(name: &str) -> bool {
+    let mut components = Path::new(name).components();
+
+    let is_single_folder = matches!(
+        (components.next(), components.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    );
+
+    is_single_folder && !name.contains(['/', '\\'])
 }
 
 fn clone_url(host: &str, repository: &str, ssh: bool) -> String {
@@ -718,6 +734,29 @@ mod tests {
         let result = validate_clone_options(&options);
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn a_name_that_is_a_path_is_not_cloned() {
+        let root = tempfile::tempdir().unwrap();
+        let names = ["../outside", "/etc", "nested/name", "..", ".", ""];
+
+        let targets = build_clone_targets(
+            names.iter().map(|name| repo(name, false, false)).collect(),
+            "git.example.com",
+            root.path(),
+            false,
+            true,
+            true,
+            false,
+        );
+
+        for target in targets {
+            assert_eq!(target.status, CloneStatus::Excluded, "{}", target.repo.name);
+        }
+
+        assert!(is_folder_name("my project.rs"));
+        assert!(is_folder_name("-leading-hyphen"));
     }
 
     #[test]

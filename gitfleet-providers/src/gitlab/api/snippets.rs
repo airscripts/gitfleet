@@ -2,6 +2,7 @@ use gitfleet_core::errors::{GitfleetError, UnprocessableError};
 use gitfleet_core::types::{GistFile, GistSummary};
 
 use crate::gitlab::client::ProviderClient;
+use crate::path::encode_segment;
 
 pub struct SnippetsApi;
 
@@ -33,7 +34,7 @@ impl SnippetsApi {
         client: &ProviderClient,
         snippet_id: &str,
     ) -> Result<serde_json::Value, GitfleetError> {
-        let endpoint = format!("/snippets/{snippet_id}");
+        let endpoint = format!("/snippets/{}", encode_segment(snippet_id));
 
         let response = client
             .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
@@ -72,7 +73,7 @@ impl SnippetsApi {
     }
 
     pub async fn delete(client: &ProviderClient, snippet_id: &str) -> Result<(), GitfleetError> {
-        let endpoint = format!("/snippets/{snippet_id}");
+        let endpoint = format!("/snippets/{}", encode_segment(snippet_id));
 
         client
             .request_token_required(reqwest::Method::DELETE, &endpoint, None, None, None)

@@ -20,13 +20,7 @@ impl VariablesApi {
         let encoded = encode_path(&full);
         let endpoint = format!("/projects/{encoded}/variables");
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list variables: {e}")))?;
+        let data: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(normalize_variables(&data))
     }
@@ -111,10 +105,7 @@ fn normalize_variables(data: &[serde_json::Value]) -> VariableListResponse<RepoV
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_default()
                 .to_string(),
-            value: raw
-                .get("value")
-                .and_then(serde_json::Value::as_str)
-                .map(ToString::to_string),
+            value: visible_value(raw),
         })
         .collect::<Vec<_>>();
 
@@ -122,6 +113,20 @@ fn normalize_variables(data: &[serde_json::Value]) -> VariableListResponse<RepoV
         total_count: variables.len() as u64,
         variables,
     }
+}
+
+// On GitLab a masked or hidden variable is a secret, which the API still returns in full.
+// A list must not print what GitLab itself keeps out of the job logs.
+fn visible_value(raw: &serde_json::Value) -> Option<String> {
+    let is_flagged = |flag: &str| raw.get(flag).and_then(serde_json::Value::as_bool) == Some(true);
+
+    if is_flagged("masked") || is_flagged("hidden") {
+        return None;
+    }
+
+    raw.get("value")
+        .and_then(serde_json::Value::as_str)
+        .map(ToString::to_string)
 }
 
 #[cfg(test)]
@@ -150,13 +155,29 @@ mod tests {
     #[test]
     fn test_normalize_variables_maps_gitlab_wire_fields() {
         let result = normalize_variables(&[serde_json::json!({
-            "key": "CI_TOKEN",
-            "value": "secret",
-            "masked": true
+            "key": "REGION",
+            "value": "eu",
+            "masked": false
         })]);
 
         assert_eq!(result.total_count, 1);
-        assert_eq!(result.variables[0].name, "CI_TOKEN");
-        assert_eq!(result.variables[0].value.as_deref(), Some("secret"));
+        assert_eq!(result.variables[0].name, "REGION");
+        assert_eq!(result.variables[0].value.as_deref(), Some("eu"));
+    }
+
+    #[test]
+    fn the_value_of_a_masked_or_hidden_variable_is_left_out() {
+        let result = normalize_variables(&[
+            serde_json::json!({"key": "CI_TOKEN", "value": "secret", "masked": true}),
+            serde_json::json!({"key": "DEPLOY_KEY", "value": "secret", "hidden": true}),
+        ]);
+
+        assert_eq!(result.total_count, 2);
+        assert!(
+            result
+                .variables
+                .iter()
+                .all(|variable| variable.value.is_none())
+        );
     }
 }

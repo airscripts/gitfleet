@@ -26,7 +26,8 @@ deployments, so review dependent pipelines before deleting or changing them. Use
 
 ## Provider Support
 
-GitHub and GitLab both expose variable support.
+GitHub and GitLab both expose variable support. The value of a GitLab variable
+that is masked or hidden is left out of `list` and `get`.
 
 ## Safety Notes
 

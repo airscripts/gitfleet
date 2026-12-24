@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
 
 export default defineConfig({
+  site: "https://gitfleet.airscript.it",
   output: "static",
   vite: {
     plugins: [tailwindcss()],

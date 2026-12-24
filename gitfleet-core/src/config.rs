@@ -74,7 +74,7 @@ fn default_credentials() -> CredentialsFile {
     }
 }
 
-fn read_credentials_unlocked() -> Result<CredentialsFile, ConfigError> {
+fn read_credentials_file_unlocked() -> Result<CredentialsFile, ConfigError> {
     let path = credentials_path()?;
 
     if !path.exists() {
@@ -84,8 +84,11 @@ fn read_credentials_unlocked() -> Result<CredentialsFile, ConfigError> {
     let content = std::fs::read_to_string(&path)
         .map_err(|e| ConfigError::new(format!("Invalid credentials file: {e}")))?;
 
-    let mut creds: CredentialsFile = toml::from_str(&content)
-        .map_err(|e| ConfigError::new(format!("Invalid credentials file: {e}")))?;
+    toml::from_str(&content).map_err(|e| ConfigError::new(format!("Invalid credentials file: {e}")))
+}
+
+fn read_credentials_unlocked() -> Result<CredentialsFile, ConfigError> {
+    let mut creds = read_credentials_file_unlocked()?;
 
     if !uses_file_credential_store() {
         for (name, profile) in &mut creds.profiles {
@@ -103,23 +106,14 @@ pub fn write_credentials(creds: &CredentialsFile) -> Result<(), ConfigError> {
 }
 
 fn write_credentials_unlocked(creds: &CredentialsFile) -> Result<(), ConfigError> {
+    // The system store is shared by every configuration folder and is left alone here: a
+    // profile there may be the only copy of a token, saved before the store was changed or
+    // by another configuration folder with a profile of the same name.
     if uses_file_credential_store() {
-        let previous = read_credentials_unlocked()?;
-
-        write_credentials_file_unlocked(creds)?;
-
-        let profile_names: std::collections::HashSet<&String> = previous
-            .profiles
-            .keys()
-            .chain(creds.profiles.keys())
-            .collect();
-
-        for name in profile_names {
-            delete_profile_token(name)?;
-        }
-
-        return Ok(());
+        return write_credentials_file_unlocked(creds);
     }
+
+    move_file_tokens_to_keyring()?;
 
     let previous = read_credentials_unlocked()?;
 
@@ -802,14 +796,22 @@ fn replace_file(temporary_path: &Path, destination: &Path) -> std::io::Result<()
 }
 
 fn delete_profile_token(profile: &str) -> Result<(), ConfigError> {
-    match delete_token(profile) {
-        Ok(()) => Ok(()),
-        Err(error) if uses_file_credential_store() => {
-            tracing::debug!(profile, %error, "Unable to remove stale keyring credential");
-            Ok(())
+    delete_token(profile)
+}
+
+// Tokens in the file were saved while the file was the store. The file is about to be
+// written without them, so they go to the keyring first: if that fails, the file still
+// holds them.
+fn move_file_tokens_to_keyring() -> Result<(), ConfigError> {
+    let in_file = read_credentials_file_unlocked()?;
+
+    for (name, profile) in &in_file.profiles {
+        if let Some(token) = profile.token.as_deref() {
+            store_token(name, token)?;
         }
-        Err(error) => Err(error),
     }
+
+    Ok(())
 }
 
 fn sync_keyring(previous: &CredentialsFile, desired: &CredentialsFile) -> Result<(), ConfigError> {

@@ -1,4 +1,6 @@
-use gitfleet_core::errors::{GitfleetError, NotFoundError, UnsupportedCapabilityError};
+use gitfleet_core::errors::{
+    GitfleetError, NotFoundError, UnprocessableError, UnsupportedCapabilityError,
+};
 use gitfleet_core::provider::{ProviderCapability, ProviderId};
 
 use crate::gitlab::client::ProviderClient;
@@ -18,7 +20,7 @@ impl AccessApi {
     ) -> Result<(), GitfleetError> {
         let encoded = urlencoding::encode(group);
         let endpoint = format!("/groups/{encoded}/members");
-        let access_level = access_level(role, true);
+        let access_level = access_level(role, true)?;
         let body = serde_json::json!({
             "username": username,
             "access_level": access_level,
@@ -43,7 +45,7 @@ impl AccessApi {
         let encoded = encode_path(&full);
         let endpoint = format!("/projects/{encoded}/members");
 
-        let access_level = access_level(permission, false);
+        let access_level = access_level(permission, false)?;
 
         let body = serde_json::json!({
             "username": username,
@@ -65,13 +67,8 @@ impl AccessApi {
 
         let endpoint = format!("/groups/{enc_group}/members");
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let mut data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list group members: {e}")))?;
+        let items: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
+        let mut data = serde_json::Value::Array(items);
 
         if let Some(members) = data.as_array_mut() {
             for member in members {
@@ -124,15 +121,29 @@ impl AccessApi {
     }
 }
 
-fn access_level(role: &str, group: bool) -> u64 {
-    match role {
+const ROLES: &str = "guest, reporter, developer (or member), maintainer (or admin)";
+
+// A role that is not known must stop the command: a default would hand out push access
+// for a typing error, or for a role name of another provider such as `read`.
+fn access_level(role: &str, group: bool) -> Result<u64, GitfleetError> {
+    let level = match role {
         "admin" | "owner" if group => 50,
         "admin" | "maintainer" => 40,
         "member" | "developer" => 30,
         "reporter" => 20,
         "guest" => 10,
-        _ => 30,
-    }
+
+        _ => {
+            let owner = if group { ", owner" } else { "" };
+
+            return Err(UnprocessableError::new(format!(
+                "Unknown role '{role}' for GitLab. Use one of: {ROLES}{owner}."
+            ))
+            .into());
+        }
+    };
+
+    Ok(level)
 }
 
 async fn resolve_user_id(client: &ProviderClient, username: &str) -> Result<u64, GitfleetError> {
@@ -184,12 +195,25 @@ mod tests {
 
     #[test]
     fn test_access_level_mapping() {
-        assert_eq!(access_level("admin", false), 40);
-        assert_eq!(access_level("maintainer", false), 40);
-        assert_eq!(access_level("developer", false), 30);
-        assert_eq!(access_level("reporter", false), 20);
-        assert_eq!(access_level("guest", false), 10);
-        assert_eq!(access_level("unknown", false), 30);
-        assert_eq!(access_level("owner", true), 50);
+        let level = |role, group| access_level(role, group).unwrap();
+
+        assert_eq!(level("admin", false), 40);
+        assert_eq!(level("maintainer", false), 40);
+        assert_eq!(level("developer", false), 30);
+        assert_eq!(level("member", false), 30);
+        assert_eq!(level("reporter", false), 20);
+        assert_eq!(level("guest", false), 10);
+        assert_eq!(level("owner", true), 50);
+    }
+
+    #[test]
+    fn an_unknown_role_grants_nothing() {
+        for role in ["read", "guset", "", "Developer"] {
+            let error = access_level(role, false).unwrap_err().to_string();
+
+            assert!(error.contains("Unknown role"), "{error}");
+        }
+
+        assert!(access_level("owner", false).is_err());
     }
 }

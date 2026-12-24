@@ -47,7 +47,7 @@ impl GistsApi {
     }
 
     pub async fn get(client: &ProviderClient, gist_id: &str) -> Result<GistSummary, GitfleetError> {
-        let endpoint = format!("/gists/{gist_id}");
+        let endpoint = format!("/gists/{}", encode_segment(gist_id));
 
         let response = client
             .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
@@ -64,7 +64,7 @@ impl GistsApi {
         client: &ProviderClient,
         gist_id: &str,
     ) -> Result<serde_json::Value, GitfleetError> {
-        let endpoint = format!("/gists/{gist_id}");
+        let endpoint = format!("/gists/{}", encode_segment(gist_id));
 
         let response = client
             .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
@@ -104,7 +104,7 @@ impl GistsApi {
     }
 
     pub async fn delete(client: &ProviderClient, gist_id: &str) -> Result<(), GitfleetError> {
-        let endpoint = format!("/gists/{gist_id}");
+        let endpoint = format!("/gists/{}", encode_segment(gist_id));
 
         client
             .request_token_required(reqwest::Method::DELETE, &endpoint, None, None, None)
