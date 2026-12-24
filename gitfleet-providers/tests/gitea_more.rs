@@ -536,61 +536,184 @@ async fn a_webhook_for_an_unknown_event_is_taken_back() {
 }
 
 #[tokio::test]
+async fn a_webhook_that_cannot_be_taken_back_is_named() {
+    let server = MockServer::start().await;
+
+    answer(
+        &server,
+        "POST",
+        &format!("{REPO}/hooks"),
+        ResponseTemplate::new(201).set_body_json(hook(4, "gitea", &["push"])),
+    )
+    .await;
+    answer(
+        &server,
+        "DELETE",
+        &format!("{REPO}/hooks/4"),
+        ResponseTemplate::new(403),
+    )
+    .await;
+
+    let error = provider(Flavor::Gitea, &server)
+        .webhook_ops()
+        .unwrap()
+        .create_webhook("org/repo", hook_input(&["deployment"]))
+        .await
+        .unwrap_err()
+        .to_string();
+
+    assert!(error.contains("deployment"), "{error}");
+    assert!(error.contains("403"), "{error}");
+    assert!(
+        error.contains("gitfleet webhook delete 4 --repo org/repo"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn the_case_of_a_webhook_event_does_not_matter() {
+    let server = MockServer::start().await;
+
+    answer(
+        &server,
+        "POST",
+        &format!("{REPO}/hooks"),
+        ResponseTemplate::new(201).set_body_json(hook(4, "gitea", &["push", "issues"])),
+    )
+    .await;
+
+    provider(Flavor::Gitea, &server)
+        .webhook_ops()
+        .unwrap()
+        .create_webhook("org/repo", hook_input(&["Push", "Issues_Only"]))
+        .await
+        .unwrap();
+}
+
+fn branch(name: &str, rule: &str) -> ResponseTemplate {
+    ok(json!({
+        "name": name,
+        "protected": !rule.is_empty(),
+        "effective_branch_protection_name": rule
+    }))
+}
+
+#[tokio::test]
 async fn a_new_branch_rule_holds_for_administrators() {
     for (flavor, field) in [
         (Flavor::Forgejo, "apply_to_admins"),
         (Flavor::Gitea, "block_admin_merge_override"),
     ] {
-        let server = MockServer::start().await;
+        for rule in ["main", "release/*"] {
+            let server = MockServer::start().await;
 
-        answer(
-            &server,
-            "GET",
-            &format!("{REPO}/branch_protections/main"),
-            missing(),
-        )
-        .await;
-
-        let mut body = json!({ "rule_name": "main" });
-        body[field] = true.into();
-
-        mock("POST", &format!("{REPO}/branch_protections"))
-            .and(body_json(&body))
-            .respond_with(ResponseTemplate::new(201).set_body_json(&body))
-            .expect(1)
-            .mount(&server)
+            // A pattern has no branch to look up.
+            answer(
+                &server,
+                "GET",
+                &format!("{REPO}/branches/main"),
+                branch("main", ""),
+            )
             .await;
 
-        provider(flavor, &server)
-            .policy_ops()
-            .unwrap()
-            .protect_branch("org/repo", "main", json!({ "enforce_admins": true }))
-            .await
-            .unwrap();
+            let mut body = json!({ "rule_name": rule });
+            body[field] = true.into();
+
+            mock("POST", &format!("{REPO}/branch_protections"))
+                .and(body_json(&body))
+                .respond_with(ResponseTemplate::new(201).set_body_json(&body))
+                .expect(1)
+                .mount(&server)
+                .await;
+
+            let created = provider(flavor, &server)
+                .policy_ops()
+                .unwrap()
+                .protect_branch("org/repo", rule, json!({ "enforce_admins": true }))
+                .await
+                .unwrap();
+
+            assert!(created.get("changed").is_none());
+        }
+    }
+}
+
+/// A rule of its own would take the approvals away that the rule in effect asks for.
+#[tokio::test]
+async fn a_branch_that_a_rule_covers_is_left_alone() {
+    for flavor in BOTH {
+        for (name, rule) in [
+            ("main", "main"),
+            ("release/1", "release/*"),
+            ("Main", "main"),
+            ("release/*", "release/*"),
+        ] {
+            let server = MockServer::start().await;
+            let settings = json!({ "rule_name": rule, "required_approvals": 2 });
+
+            answer(
+                &server,
+                "GET",
+                &format!("{REPO}/branches/{}", name.replace('/', "%2F")),
+                branch(name, rule),
+            )
+            .await;
+            answer(
+                &server,
+                "GET",
+                &format!(
+                    "{REPO}/branch_protections/{}",
+                    rule.replace('/', "%2F").replace('*', "%2A")
+                ),
+                ok(settings),
+            )
+            .await;
+
+            let found = provider(flavor, &server)
+                .policy_ops()
+                .unwrap()
+                .protect_branch("org/repo", name, json!({ "enforce_admins": true }))
+                .await
+                .unwrap();
+
+            assert_eq!(
+                found,
+                json!({ "rule_name": rule, "required_approvals": 2, "changed": false })
+            );
+            assert!(changes(&server).await.is_empty(), "{name}");
+        }
     }
 }
 
 #[tokio::test]
-async fn a_branch_rule_that_exists_is_left_alone() {
+async fn a_branch_that_cannot_be_checked_gets_no_rule() {
     let server = MockServer::start().await;
-    let rule = json!({ "rule_name": "main", "required_approvals": 2, "enable_push": true });
 
-    answer(
-        &server,
-        "GET",
-        &format!("{REPO}/branch_protections/main"),
-        ok(rule.clone()),
-    )
-    .await;
+    for (name, response) in [
+        // Some databases ignore case.
+        ("MAIN", branch("main", "")),
+        ("hidden", ok(json!({ "name": "hidden", "protected": true }))),
+    ] {
+        answer(&server, "GET", &format!("{REPO}/branches/{name}"), response).await;
+    }
 
-    let found = provider(Flavor::Forgejo, &server)
-        .policy_ops()
-        .unwrap()
-        .protect_branch("org/repo", "main", json!({ "enforce_admins": true }))
-        .await
-        .unwrap();
+    let provider = provider(Flavor::Gitea, &server);
+    let ops = provider.policy_ops().unwrap();
 
-    assert_eq!(found, rule);
+    for (name, reason) in [
+        ("mian", "'mian' was not found"),
+        ("MAIN", "'MAIN' was not found"),
+        ("hidden", "may not see"),
+    ] {
+        let error = ops
+            .protect_branch("org/repo", name, json!({ "enforce_admins": true }))
+            .await
+            .unwrap_err()
+            .to_string();
+
+        assert!(error.contains(reason), "{error}");
+    }
+
     assert!(changes(&server).await.is_empty());
 }
 
@@ -601,19 +724,13 @@ async fn a_branch_is_covered_by_the_rule_for_its_pattern() {
     // The path of a request keeps what is encoded in it.
     for (endpoint, response) in [
         ("branch_protections/release%2F1", missing()),
-        (
-            "branches/release%2F1",
-            ok(json!({ "effective_branch_protection_name": "release/*" })),
-        ),
+        ("branches/release%2F1", branch("release/1", "release/*")),
         (
             "branch_protections/release%2F%2A",
             ok(json!({ "rule_name": "release/*" })),
         ),
         ("branch_protections/free", missing()),
-        (
-            "branches/free",
-            ok(json!({ "effective_branch_protection_name": "" })),
-        ),
+        ("branches/free", branch("free", "")),
     ] {
         answer(&server, "GET", &format!("{REPO}/{endpoint}"), response).await;
     }
@@ -819,7 +936,14 @@ async fn an_edited_wiki_page_keeps_its_title() {
         answer(
             &server,
             "GET",
-            &format!("{REPO}/wiki/page/Two%20Words"),
+            &format!("{REPO}/wiki/pages"),
+            ok(json!([page("Two Words", "Two-Words")])),
+        )
+        .await;
+        answer(
+            &server,
+            "GET",
+            &format!("{REPO}/wiki/page/Two-Words"),
             ok(page("Two Words", "Two-Words")),
         )
         .await;
@@ -843,6 +967,72 @@ async fn an_edited_wiki_page_keeps_its_title() {
 
         assert_eq!(updated.content, "hello wiki");
         assert_eq!(updated.page.path, "Two-Words");
+    }
+}
+
+/// The servers answer for `a b` when they are asked for `a-b`.
+#[tokio::test]
+async fn a_similar_wiki_page_is_not_touched() {
+    for flavor in BOTH {
+        let server = MockServer::start().await;
+
+        answer(
+            &server,
+            "GET",
+            &format!("{REPO}/wiki/pages"),
+            ok(json!([
+                page("a b", "a-b"),
+                page("a-b", "a-b.-"),
+                page("twice", "twice"),
+                page("twice", "twice.-")
+            ])),
+        )
+        .await;
+
+        for (title, path) in [("a b", "a-b"), ("a-b", "a-b.-")] {
+            answer(
+                &server,
+                "GET",
+                &format!("{REPO}/wiki/page/{path}"),
+                ok(page(title, path)),
+            )
+            .await;
+        }
+
+        mock("DELETE", &format!("{REPO}/wiki/page/a-b.-"))
+            .respond_with(done())
+            .expect(1)
+            .mount(&server)
+            .await;
+        mock("PATCH", &format!("{REPO}/wiki/page/a-b.-"))
+            .and(body_json(
+                json!({ "title": "a-b", "content_base64": "bmV3" }),
+            ))
+            .respond_with(ok(page("a-b", "a-b.-")))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let provider = provider(flavor, &server);
+        let ops = provider.wiki_ops().unwrap();
+
+        ops.update_wiki_page("org/repo", "a-b", "new")
+            .await
+            .unwrap();
+        ops.delete_wiki_page("org/repo", "a-b").await.unwrap();
+
+        let viewed = ops.get_wiki_page("org/repo", "a b").await.unwrap();
+
+        assert_eq!(viewed.page.path, "a-b");
+
+        let ambiguous = ops
+            .delete_wiki_page("org/repo", "twice")
+            .await
+            .unwrap_err()
+            .to_string();
+
+        assert!(ambiguous.contains("twice, twice.-"), "{ambiguous}");
+        assert_eq!(changes(&server).await, ["PATCH", "DELETE"]);
     }
 }
 

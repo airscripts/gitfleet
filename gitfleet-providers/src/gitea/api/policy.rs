@@ -1,4 +1,4 @@
-use gitfleet_core::errors::{GitfleetError, UnprocessableError};
+use gitfleet_core::errors::{GitfleetError, NotFoundError, UnprocessableError};
 use gitfleet_core::provider::{AuthOps, PolicyOps};
 use gitfleet_core::types::TagProtection;
 use reqwest::Method;
@@ -16,6 +16,10 @@ struct WireTagProtection {
 
 #[derive(serde::Deserialize)]
 struct WireBranch {
+    name: String,
+    #[serde(default)]
+    protected: bool,
+    /// Empty when no rule covers the branch, and for people who may not manage rules.
     #[serde(default)]
     effective_branch_protection_name: String,
 }
@@ -30,7 +34,50 @@ impl WireTagProtection {
     }
 }
 
+/// A rule with one of these characters is for all branches that fit it.
+fn is_pattern(rule: &str) -> bool {
+    rule.contains(['*', '?', '[', '{', '\\'])
+}
+
 impl ProviderClient {
+    /// The rule that the server follows for a branch. Its name can be a pattern, or differ in case.
+    async fn rule_in_effect(
+        &self,
+        repo: &str,
+        branch: &str,
+    ) -> Result<Option<serde_json::Value>, GitfleetError> {
+        let missing = || {
+            GitfleetError::from(NotFoundError::new(format!(
+                "Branch '{branch}' was not found in {repo}. Nothing was changed."
+            )))
+        };
+
+        let endpoint = repo_path(repo, &["branches", branch]);
+
+        let found: WireBranch = match self.request_json(Method::GET, &endpoint, None).await {
+            Err(GitfleetError::NotFound(_)) => return Err(missing()),
+            found => found?,
+        };
+
+        if found.name != branch {
+            return Err(missing());
+        }
+
+        let rule = found.effective_branch_protection_name;
+
+        if !rule.is_empty() {
+            return self.branch_rule(repo, &rule).await.map(Some);
+        }
+
+        if found.protected {
+            return Err(GitfleetError::new(format!(
+                "Branch '{branch}' is protected by a rule that this token may not see."
+            )));
+        }
+
+        Ok(None)
+    }
+
     async fn branch_rule(
         &self,
         repo: &str,
@@ -73,16 +120,27 @@ impl PolicyOps for ProviderClient {
         }
     }
 
-    /// Changes no rule that exists: the command names no settings, and somebody chose those.
+    /// Changes nothing for a branch that a rule covers. A new rule for that branch would come before
+    /// the one with the pattern, and take away what somebody chose there.
     async fn protect_branch(
         &self,
         repo: &str,
         branch: &str,
         input: serde_json::Value,
     ) -> Result<serde_json::Value, GitfleetError> {
-        match self.branch_rule(repo, branch).await {
-            Err(GitfleetError::NotFound(_)) => {}
-            found => return found,
+        let existing = if is_pattern(branch) {
+            match self.branch_rule(repo, branch).await {
+                Err(GitfleetError::NotFound(_)) => None,
+                found => Some(found?),
+            }
+        } else {
+            self.rule_in_effect(repo, branch).await?
+        };
+
+        if let Some(mut rule) = existing {
+            rule["changed"] = false.into();
+
+            return Ok(rule);
         }
 
         // Without `enable_push`, changes reach the branch only through a merge.

@@ -1,6 +1,6 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use gitfleet_core::errors::GitfleetError;
+use gitfleet_core::errors::{GitfleetError, NotFoundError, UnprocessableError};
 use gitfleet_core::provider::WikiOps;
 use gitfleet_core::types::{WikiPage, WikiPageContent};
 use reqwest::Method;
@@ -75,23 +75,36 @@ impl ProviderClient {
         self.get_all(&repo_path(repo, &["wiki", "pages"])).await
     }
 
-    /// Finds a page by its title or by the path that `wiki list` shows.
+    /// Finds a page by its exact title, or else by the path that `wiki list` shows. The server also
+    /// answers for a similar name, such as `a b` for `a-b`, and that would be the wrong page.
     async fn wiki_page(&self, repo: &str, page: &str) -> Result<WirePageContent, GitfleetError> {
-        let direct = repo_path(repo, &["wiki", "page", page]);
+        let pages = self.wiki_pages(repo).await?;
 
-        let missing = match self.request_json(Method::GET, &direct, None).await {
-            Err(GitfleetError::NotFound(error)) => GitfleetError::NotFound(error),
-            found => return found,
+        let with_title: Vec<_> = pages.iter().filter(|listed| listed.title == page).collect();
+
+        let found = match with_title.as_slice() {
+            [] => pages.iter().find(|listed| listed.sub_url == page),
+            [found] => Some(*found),
+            candidates => {
+                let paths: Vec<_> = candidates
+                    .iter()
+                    .map(|candidate| candidate.sub_url.as_str())
+                    .collect();
+
+                return Err(GitfleetError::from(UnprocessableError::new(format!(
+                    "Several wiki pages have the title '{page}'. Name one by its path: {}.",
+                    paths.join(", ")
+                ))));
+            }
         };
 
-        let listed = self
-            .wiki_pages(repo)
-            .await?
-            .into_iter()
-            .find(|listed| listed.sub_url == page || listed.title == page)
-            .ok_or(missing)?;
+        let found = found.ok_or_else(|| {
+            GitfleetError::from(NotFoundError::new(format!(
+                "Wiki page '{page}' was not found."
+            )))
+        })?;
 
-        self.request_json(Method::GET, &listed.endpoint(repo)?, None)
+        self.request_json(Method::GET, &found.endpoint(repo)?, None)
             .await
     }
 }
