@@ -113,6 +113,35 @@ impl Release {
         self.assert_nothing_is_left(PROGRAMS.len());
     }
 
+    /// They answer as the released ones do, but their files differ.
+    fn write_older_programs(&self) -> Vec<u8> {
+        let mut program = released_program();
+
+        program.extend(b"# An older one.\n");
+
+        for name in PROGRAMS {
+            write_program(&self.installed(name), &program);
+        }
+
+        program
+    }
+
+    fn assert_programs(&self, content: &[u8]) {
+        for name in PROGRAMS {
+            assert_eq!(fs::read(self.installed(name)).unwrap(), content);
+        }
+
+        self.assert_nothing_is_left(PROGRAMS.len());
+    }
+
+    fn kept_file(&self, ending: &str) -> PathBuf {
+        fs::read_dir(self.prefix.join("bin"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.to_str().unwrap().ends_with(ending))
+            .unwrap()
+    }
+
     fn assert_nothing_is_left(&self, programs: usize) {
         assert_eq!(count(&self.prefix.join("bin")), programs);
         assert_eq!(count(&self.temporary), 0);
@@ -327,26 +356,27 @@ fn a_folder_in_the_path_needs_no_advice() {
 
     folders.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
 
-    let output = release
-        .installer()
-        .env("PATH", std::env::join_paths(folders).unwrap())
-        .output()
-        .unwrap();
+    let path = std::env::join_paths(folders).unwrap();
+    let prefix = release.prefix.to_str().unwrap();
 
-    assert_succeeded(&output);
-    assert!(!text(&output.stdout).contains("open a new terminal"));
+    for prefix in [prefix.to_string(), format!("{prefix}/")] {
+        let output = release
+            .installer()
+            .env("PATH", &path)
+            .env("GITFLEET_PREFIX", prefix)
+            .output()
+            .unwrap();
+
+        assert_succeeded(&output);
+        assert!(!text(&output.stdout).contains("open a new terminal"));
+    }
 }
 
 #[test]
 fn an_update_replaces_both_programs() {
     let release = Release::new();
-    let mut old = released_program();
 
-    old.extend(b"# An older one.\n");
-
-    for name in PROGRAMS {
-        write_program(&release.installed(name), &old);
-    }
+    release.write_older_programs();
 
     let output = release
         .installer()
@@ -378,6 +408,20 @@ fn half_an_archive_is_not_installed() {
     fs::write(release.archive(), &content[..content.len() / 2]).unwrap();
 
     assert_refused(&release.install(), "is not the file that was released");
+    release.assert_nothing_is_left(0);
+}
+
+#[test]
+fn an_archive_that_cannot_be_unpacked_is_explained() {
+    let release = Release::new();
+
+    fs::write(release.archive(), "This is not an archive.").unwrap();
+    release.write_checksums();
+
+    let output = release.install();
+
+    assert_refused(&output, "Cannot unpack");
+    assert!(text(&output.stderr).contains("to another folder"));
     release.assert_nothing_is_left(0);
 }
 
@@ -506,9 +550,95 @@ fn another_system_is_refused() {
     release.assert_nothing_is_left(0);
 }
 
+#[cfg(windows)]
+mod windows {
+    use super::*;
+
+    impl Release {
+        /// Runs it where moves of the files that match the pattern fail.
+        fn install_without_moves(&self, pattern: &str) -> Output {
+            let script = "function Move-Item {
+                    param([switch] $Force, [string] $LiteralPath, [string] $Destination)
+
+                    if ($LiteralPath -match $env:NO_MOVE) { throw 'It is locked.' }
+
+                    Microsoft.PowerShell.Management\\Move-Item @PSBoundParameters
+                }
+
+                & $env:INSTALLER
+                exit $LASTEXITCODE";
+
+            let mut command = Command::new("powershell");
+
+            command
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-Command",
+                    script,
+                ])
+                .env("INSTALLER", installer_path())
+                .env("NO_MOVE", pattern);
+
+            self.prepare(command).output().unwrap()
+        }
+    }
+
+    #[test]
+    fn a_failed_move_keeps_both_programs() {
+        let release = Release::new();
+
+        assert_refused(
+            &release.install_without_moves(r"new\.gitfleet\.exe$"),
+            "Cannot write to",
+        );
+
+        release.assert_nothing_is_left(0);
+
+        let old = release.write_older_programs();
+
+        assert_refused(
+            &release.install_without_moves(r"new\.gitfleet\.exe$"),
+            "Cannot write to",
+        );
+
+        release.assert_programs(&old);
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_put_back_is_kept() {
+        let release = Release::new();
+
+        for name in PROGRAMS {
+            write_program(&release.installed(name), &released_program());
+        }
+
+        let output = release.install_without_moves(r"(new|old)\.gitfleet\.exe$");
+
+        assert_refused(&output, "The one from before is");
+        assert!(!release.installed("gitfleet").exists());
+
+        let kept = release.kept_file(".old.gitfleet.exe");
+
+        assert_eq!(fs::read(kept).unwrap(), released_program());
+
+        assert_succeeded(&release.install());
+        release.assert_installed();
+    }
+}
+
 #[cfg(unix)]
 mod unix {
     use super::*;
+
+    /// Moves everything but the main program, as when another one keeps its name.
+    const NO_SECOND_MOVE: &str = r#"
+        case "$3" in
+            */gitfleet) exit 1 ;;
+            *) exec /bin/mv "$@" ;;
+        esac"#;
 
     impl Release {
         /// Runs it where the given commands answer in place of those of the system.
@@ -549,6 +679,101 @@ mod unix {
 
             assert!(home.join(".local/bin").join(name).is_file());
         }
+    }
+
+    #[test]
+    fn a_failed_move_keeps_both_programs() {
+        let release = Release::new();
+
+        assert_refused(
+            &release.install_with_commands(&[("mv", NO_SECOND_MOVE)]),
+            "Cannot write to",
+        );
+
+        release.assert_nothing_is_left(0);
+
+        let old = release.write_older_programs();
+
+        assert_refused(
+            &release.install_with_commands(&[("mv", NO_SECOND_MOVE)]),
+            "Cannot write to",
+        );
+
+        release.assert_programs(&old);
+    }
+
+    #[test]
+    fn an_interrupted_move_keeps_both_programs() {
+        let release = Release::new();
+        let old = release.write_older_programs();
+
+        let stop = NO_SECOND_MOVE.replace("exit 1", "kill -TERM $PPID");
+        let output = release.install_with_commands(&[("mv", &stop)]);
+
+        assert_eq!(output.status.code(), Some(130));
+
+        release.assert_programs(&old);
+    }
+
+    #[test]
+    fn an_alias_that_cannot_be_put_back_is_kept() {
+        let release = Release::new();
+        let old = release.write_older_programs();
+
+        // The first move works, and neither the second one nor the way back does.
+        let mv = r#"
+            case "$2" in
+                *.gf.*.new) exec /bin/mv "$@" ;;
+                *) exit 1 ;;
+            esac"#;
+
+        let output = release.install_with_commands(&[("mv", mv)]);
+
+        assert_refused(&output, "The gf from before is");
+
+        let kept = release.kept_file(".old");
+
+        assert!(text(&output.stderr).contains(kept.to_str().unwrap()));
+        assert_eq!(fs::read(kept).unwrap(), old);
+        assert_eq!(fs::read(release.installed("gitfleet")).unwrap(), old);
+    }
+
+    #[test]
+    fn a_missing_temporary_folder_is_explained() {
+        let release = Release::new();
+        let output = release
+            .installer()
+            .env("TMPDIR", release.folder.path().join("nowhere"))
+            .output()
+            .unwrap();
+
+        assert_refused(&output, "Set TMPDIR to a folder that you can write to");
+        assert!(!text(&output.stderr).contains("mktemp"));
+        release.assert_nothing_is_left(0);
+    }
+
+    /// Without a command that copies, nothing gets into the real folder.
+    #[test]
+    fn the_root_of_the_system_can_be_the_prefix() {
+        let release = Release::new();
+        let folder = release.folder.path().join("commands");
+
+        for name in ["cp", "mv"] {
+            write_program(&folder.join(name), b"#!/bin/sh\nexit 1\n");
+        }
+
+        let mut folders = vec![folder];
+
+        folders.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+
+        let output = release
+            .installer()
+            .env("GITFLEET_PREFIX", "/")
+            .env("PATH", std::env::join_paths(folders).unwrap())
+            .output()
+            .unwrap();
+
+        assert_refused(&output, "Cannot write to /bin.");
     }
 
     #[test]
@@ -609,10 +834,19 @@ mod unix {
             echo \"$0: libc.so.6: version \\`GLIBC_2.4' not found\" >&2\n\
             exit 1\n";
 
+        let newest = Release::with_programs(program.replace("2.39", "2.28").as_bytes());
+        let output = newest.install();
+
+        assert_refused(&output, "needs glibc 2.28 or newer");
+        assert!(text(&output.stderr).contains("No release runs with an older one"));
+        assert!(text(&output.stderr).contains("cargo install"));
+        assert!(!text(&output.stderr).contains("Releases after"));
+
         let release = Release::with_programs(program.as_bytes());
         let output = release.install();
 
         assert_refused(&output, "needs glibc 2.39 or newer");
+        assert!(text(&output.stderr).contains("Releases after 0.2.0"));
         assert!(text(&output.stderr).contains("cargo install"));
         release.assert_nothing_is_left(0);
     }

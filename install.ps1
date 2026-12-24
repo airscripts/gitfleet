@@ -119,8 +119,11 @@
     }
 
     # Windows does not overwrite a program that runs, but it lets it have another name. When one of the
-    # two cannot be replaced, both stay as they were.
+    # two cannot be replaced, or somebody stops it in between, both stay as they were.
     function Install-Programs {
+        $complete = $false
+        $reason = ''
+
         try {
             foreach ($program in $programs) {
                 $installed = Join-Path $bin $program
@@ -131,22 +134,52 @@
 
                 Move-Item -LiteralPath (Get-StagedPath $program) $installed
             }
+
+            $complete = $true
         } catch {
             $reason = "$_"
+        } finally {
+            if (-not $complete) { Restore-Programs }
+        }
 
-            foreach ($program in $programs) {
-                $installed = Join-Path $bin $program
-                $old = Get-OldPath $program
+        if ($complete) { return }
 
+        $message = "Cannot write to $bin. Close every program that uses Gitfleet, then try again. $reason"
+
+        foreach ($program in $kept.Keys) {
+            $message += "`n$program could not be put back. $($kept[$program])"
+        }
+
+        Stop-Install $message
+    }
+
+    function Restore-Programs {
+        foreach ($program in $programs) {
+            $installed = Join-Path $bin $program
+            $old = Get-OldPath $program
+
+            try {
                 if (Test-Path -LiteralPath $old) {
                     Move-Item -Force -LiteralPath $old $installed
                 } elseif (-not (Test-Path -LiteralPath (Get-StagedPath $program))) {
                     Remove-Item -Force -LiteralPath $installed
                 }
+            } catch {
+                $kept[$program] = if (Test-Path -LiteralPath $old) {
+                    "The one from before is $old."
+                } else {
+                    "The new one is still $installed."
+                }
             }
-
-            Stop-Install "Cannot write to $bin. Close every program that uses Gitfleet, then try again. $reason"
         }
+    }
+
+    # The old file of a program that is missing, or could not be put back, is all that is left of it.
+    function Test-Leftover([string] $File) {
+        if ($File -notmatch '^\.[0-9]+\.(new|old)\.((gitfleet|gf)\.exe)\z') { return $false }
+        if ($Matches[1] -eq 'new') { return $true }
+
+        return (Test-Path -LiteralPath (Join-Path $bin $Matches[2])) -and -not $kept.ContainsKey($Matches[2])
     }
 
     function Show-PathHint {
@@ -208,6 +241,7 @@
 
     $folder = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
     $created = -not (Test-Path -LiteralPath $bin)
+    $kept = @{}
     New-Item -ItemType Directory -Path $folder | Out-Null
 
     try {
@@ -251,7 +285,10 @@
         }
 
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::ExtractToDirectory($packed, $folder)
+
+        try { [IO.Compression.ZipFile]::ExtractToDirectory($packed, $folder) } catch {
+            Stop-Install "Cannot unpack $archive, so nothing was installed. Check the space on the disk, or set TEMP to another folder, then try again. $_"
+        }
 
         # Both are complete in their folder before either gets its name, so a full disk leaves what was
         # there.
@@ -277,7 +314,7 @@
         # A program that still runs keeps its old file, and the next installation removes it.
         if (Test-Path -LiteralPath $bin) {
             Get-ChildItem -Force -LiteralPath $bin |
-                Where-Object { $_.Name -match '^\.[0-9]+\.(new|old)\.(gitfleet|gf)\.exe\z' } |
+                Where-Object { Test-Leftover $_.Name } |
                 Remove-Item -Force -ErrorAction SilentlyContinue
 
             if ($created -and -not (Get-ChildItem -Force -LiteralPath $bin)) {
