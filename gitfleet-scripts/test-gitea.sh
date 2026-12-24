@@ -393,7 +393,7 @@ check_dry_run() {
     done
 
     refuse "a merge has no preview" "has no preview" change merge 1 --repo gf/rest --yes --dry-run
-    check "no issue was made" 'length == 0' issue list --repo gf/rest
+    check "no issue was made" '.total_count == 0' issue list --repo gf/rest
     check "no label was made" 'all(.[]; .name != "new")' label list --repo gf/rest
     check "no webhook was made" 'length == 0' webhook list --repo gf/rest
     check "no wiki page was made" 'length == 0' wiki list --repo gf/rest
