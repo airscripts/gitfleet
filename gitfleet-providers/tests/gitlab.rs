@@ -4417,6 +4417,15 @@ async fn test_gitlab_get_branch_protection() {
 async fn test_gitlab_protect_branch() {
     let server = MockServer::start().await;
 
+    Mock::given(method("GET"))
+        .and(path("/projects/org%2Frepo/protected_branches"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!([{"name": "release/*"}])),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
     Mock::given(method("POST"))
         .and(path("/projects/org%2Frepo/protected_branches"))
         .and(header(TOKEN_HEADER, "testtoken"))
@@ -4889,4 +4898,52 @@ async fn snapshot_gitlab_tag_protection_normalization() {
     teardown_token();
 
     insta::assert_json_snapshot!("gitlab_tag_protection_normalized", tags);
+}
+
+#[tokio::test]
+#[serial]
+async fn test_gitlab_leaves_a_protected_branch_alone() {
+    let server = MockServer::start().await;
+
+    Mock::given(method("GET"))
+        .and(path("/projects/org%2Frepo/protected_branches"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!([{"name": "*"}, {"name": "main"}])),
+        )
+        .mount(&server)
+        .await;
+
+    setup_token();
+
+    let provider = GitLabProvider::with_base_url(&server.uri());
+    let ops = provider.policy_ops().unwrap();
+
+    let mut results = Vec::new();
+
+    for (project, branch) in [
+        ("org/repo", "main"),
+        ("org/repo", "dev"),
+        ("org/gone", "main"),
+    ] {
+        results.push(
+            ops.protect_branch(project, branch, serde_json::json!({}))
+                .await,
+        );
+    }
+
+    teardown_token();
+
+    let [exact, covered, unreadable] = results.try_into().unwrap();
+    let (exact, covered) = (exact.unwrap(), covered.unwrap());
+
+    assert_eq!(exact["name"], "main");
+    assert_eq!(covered["name"], "*");
+    assert_eq!(exact["changed"], false);
+    assert_eq!(covered["changed"], false);
+    assert!(unreadable.is_err());
+
+    let requests = server.received_requests().await.unwrap();
+
+    assert!(requests.iter().all(|request| request.method == "GET"));
 }

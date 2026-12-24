@@ -4027,6 +4027,15 @@ async fn test_get_branch_protection() {
 async fn test_protect_branch() {
     let server = MockServer::start().await;
 
+    Mock::given(method("GET"))
+        .and(path("/repos/testorg/repo/branches/main/protection"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
+            "message": "Branch not protected", "status": "404"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
     Mock::given(method("PUT"))
         .and(path("/repos/testorg/repo/branches/main/protection"))
         .and(header("authorization", "Bearer testtoken"))
@@ -5524,3 +5533,95 @@ async fn snapshot_github_milestone_normalization() {
 }
 
 // ===== WebhookOps (delete already tested, test create with different pattern) =====
+
+#[tokio::test]
+#[serial]
+async fn a_protection_that_is_there_is_not_replaced() {
+    let server = MockServer::start().await;
+
+    Mock::given(method("GET"))
+        .and(path("/repos/testorg/repo/branches/main/protection"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "required_pull_request_reviews": {"required_approving_review_count": 2}
+        })))
+        .mount(&server)
+        .await;
+
+    setup_token();
+
+    let provider = GitHubProvider::with_base_url(&server.uri());
+
+    let result = provider
+        .policy_ops()
+        .unwrap()
+        .protect_branch("testorg/repo", "main", serde_json::json!({}))
+        .await;
+
+    teardown_token();
+
+    let result = result.unwrap();
+
+    assert_eq!(result["changed"], false);
+    assert_eq!(
+        result["required_pull_request_reviews"]["required_approving_review_count"],
+        2
+    );
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+/// A token that may not see the protection gets the same status as a branch without one.
+#[tokio::test]
+#[serial]
+async fn a_protection_that_cannot_be_read_is_not_written() {
+    let server = MockServer::start().await;
+
+    for (branch, status, message) in [
+        ("hidden", 404, "Not Found"),
+        ("missing", 404, "Branch not found"),
+        (
+            "denied",
+            403,
+            "Resource not accessible by personal access token",
+        ),
+        ("odd", 400, "Branch not protected"),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/repos/testorg/repo/branches/{branch}/protection"
+            )))
+            .respond_with(
+                ResponseTemplate::new(status)
+                    .set_body_json(serde_json::json!({ "message": message })),
+            )
+            .mount(&server)
+            .await;
+    }
+
+    Mock::given(method("GET"))
+        .and(path("/repos/testorg/repo/branches/plain/protection"))
+        .respond_with(ResponseTemplate::new(404).set_body_string("not found"))
+        .mount(&server)
+        .await;
+
+    setup_token();
+
+    let provider = GitHubProvider::with_base_url(&server.uri());
+    let ops = provider.policy_ops().unwrap();
+
+    let mut results = Vec::new();
+
+    for branch in ["hidden", "missing", "denied", "odd", "plain"] {
+        results.push(
+            ops.protect_branch("testorg/repo", branch, serde_json::json!({}))
+                .await,
+        );
+    }
+
+    teardown_token();
+
+    assert!(results.iter().all(Result::is_err));
+
+    let requests = server.received_requests().await.unwrap();
+
+    assert!(requests.iter().all(|request| request.method == "GET"));
+}

@@ -7,6 +7,23 @@ fn encode_path(project: &str) -> String {
     urlencoding::encode(project).to_string()
 }
 
+/// The names of protected branches can have `*` for any text.
+fn covers(rule: &str, branch: &str) -> bool {
+    let Some((start, rest)) = rule.split_once('*') else {
+        return rule == branch;
+    };
+
+    let Some(branch) = branch.strip_prefix(start) else {
+        return false;
+    };
+
+    branch
+        .char_indices()
+        .map(|(index, _)| index)
+        .chain([branch.len()])
+        .any(|index| covers(rest, &branch[index..]))
+}
+
 pub struct PolicyApi;
 
 impl PolicyApi {
@@ -29,6 +46,32 @@ impl PolicyApi {
             .map_err(|e| GitfleetError::new(format!("Failed to get branch protection: {e}")))?;
 
         Ok(data)
+    }
+
+    /// The rule of the branch, or else one with a pattern that covers it. GitLab lets the weakest
+    /// of several rules win, so a new one next to a pattern could open the branch.
+    pub async fn existing_protection(
+        client: &ProviderClient,
+        project: &str,
+        branch: &str,
+    ) -> Result<Option<serde_json::Value>, GitfleetError> {
+        let endpoint = format!("/projects/{}/protected_branches", encode_path(project));
+
+        let mut rules: Vec<serde_json::Value> = client.get_paginated(&endpoint, None, None).await?;
+
+        let is_exact = |rule: &serde_json::Value| rule["name"] == branch;
+        let is_covering = |rule: &serde_json::Value| {
+            rule["name"]
+                .as_str()
+                .is_some_and(|name| covers(name, branch))
+        };
+
+        let position = rules
+            .iter()
+            .position(is_exact)
+            .or_else(|| rules.iter().position(is_covering));
+
+        Ok(position.map(|index| rules.swap_remove(index)))
     }
 
     pub async fn protect_branch(
@@ -189,5 +232,27 @@ mod tests {
     #[test]
     fn test_encode_path() {
         assert_eq!(encode_path("org/repo"), "org%2Frepo");
+    }
+
+    #[test]
+    fn a_pattern_covers_the_branches_that_gitlab_means() {
+        for (rule, branch) in [
+            ("main", "main"),
+            ("release/*", "release/1"),
+            ("*-stable", "1-stable"),
+            ("*", "main"),
+            ("r*/*-x", "release/é-x"),
+        ] {
+            assert!(covers(rule, branch), "{rule} {branch}");
+        }
+
+        for (rule, branch) in [
+            ("main", "MAIN"),
+            ("release/*", "release"),
+            ("*-stable", "1-stable-2"),
+            ("main", "main2"),
+        ] {
+            assert!(!covers(rule, branch), "{rule} {branch}");
+        }
     }
 }

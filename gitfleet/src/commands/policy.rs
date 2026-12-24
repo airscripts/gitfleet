@@ -193,8 +193,19 @@ async fn run_branch_protection(
     }
 }
 
-/// What a rule of Forgejo or Gitea enforces. Its name can be a pattern that covers more branches.
-fn rule_settings(rule: &serde_json::Value) -> [(&'static str, String); 4] {
+/// What a rule that is there already enforces, in the words of its server. The name of a rule can be
+/// a pattern that covers more branches.
+fn rule_settings(rule: &serde_json::Value) -> Vec<(&'static str, String)> {
+    if rule.get("rule_name").is_some() {
+        gitea_rule_settings(rule)
+    } else if rule.get("name").is_some() {
+        gitlab_rule_settings(rule)
+    } else {
+        github_protection_settings(rule)
+    }
+}
+
+fn gitea_rule_settings(rule: &serde_json::Value) -> Vec<(&'static str, String)> {
     let direct_pushes = match (&rule["enable_push"], &rule["enable_push_whitelist"]) {
         (serde_json::Value::Bool(true), serde_json::Value::Bool(true)) => "Some people",
         (serde_json::Value::Bool(true), _) => "Everybody who can write",
@@ -205,11 +216,8 @@ fn rule_settings(rule: &serde_json::Value) -> [(&'static str, String); 4] {
         .iter()
         .any(|field| rule[*field] == true);
 
-    [
-        (
-            "Rule",
-            rule["rule_name"].as_str().unwrap_or_default().to_string(),
-        ),
+    vec![
+        ("Rule", text(&rule["rule_name"])),
         (
             "Required Approvals",
             rule["required_approvals"].as_u64().unwrap_or(0).to_string(),
@@ -217,14 +225,69 @@ fn rule_settings(rule: &serde_json::Value) -> [(&'static str, String); 4] {
         ("Direct Pushes", direct_pushes.to_string()),
         (
             "Holds For Administrators",
-            if holds_for_administrators {
-                "Yes"
-            } else {
-                "No"
-            }
-            .to_string(),
+            yes_or_no(holds_for_administrators),
         ),
     ]
+}
+
+fn gitlab_rule_settings(rule: &serde_json::Value) -> Vec<(&'static str, String)> {
+    let allowed = |field: &str| {
+        let levels: Vec<_> = rule[field]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|level| text(&level["access_level_description"]))
+            .collect();
+
+        if levels.is_empty() {
+            "Not shown".to_string()
+        } else {
+            levels.join(", ")
+        }
+    };
+
+    vec![
+        ("Rule", text(&rule["name"])),
+        ("Allowed To Push", allowed("push_access_levels")),
+        ("Allowed To Merge", allowed("merge_access_levels")),
+        ("Force Pushes", yes_or_no(rule["allow_force_push"] == true)),
+    ]
+}
+
+fn github_protection_settings(protection: &serde_json::Value) -> Vec<(&'static str, String)> {
+    let reviews = &protection["required_pull_request_reviews"];
+
+    let approvals = reviews["required_approving_review_count"]
+        .as_u64()
+        .unwrap_or(0);
+
+    vec![
+        (
+            "Changes Need A Pull Request",
+            yes_or_no(reviews.is_object()),
+        ),
+        ("Required Approvals", approvals.to_string()),
+        (
+            "Required Checks",
+            yes_or_no(protection["required_status_checks"].is_object()),
+        ),
+        (
+            "Pushes Are Restricted",
+            yes_or_no(protection["restrictions"].is_object()),
+        ),
+        (
+            "Holds For Administrators",
+            yes_or_no(protection["enforce_admins"]["enabled"] == true),
+        ),
+    ]
+}
+
+fn text(value: &serde_json::Value) -> String {
+    value.as_str().unwrap_or_default().to_string()
+}
+
+fn yes_or_no(value: bool) -> String {
+    if value { "Yes" } else { "No" }.to_string()
 }
 
 async fn run_tag_protection(cmd: TagProtectionSubcommand, app: &App) -> Result<(), GitfleetError> {
@@ -653,5 +716,29 @@ mod tests {
         assert_eq!(strong[1].1, "2");
         assert_eq!(strong[2].1, "Nobody");
         assert_eq!(strong[3].1, "Yes");
+    }
+
+    #[test]
+    fn the_settings_are_read_in_the_words_of_github_and_gitlab() {
+        let github = rule_settings(&serde_json::json!({
+            "required_status_checks": { "strict": true, "contexts": ["ci"] },
+            "required_pull_request_reviews": { "required_approving_review_count": 2 },
+            "enforce_admins": { "enabled": false },
+        }));
+
+        let values: Vec<_> = github.iter().map(|(_, value)| value.as_str()).collect();
+
+        assert_eq!(values, ["Yes", "2", "Yes", "No", "No"]);
+
+        let gitlab = rule_settings(&serde_json::json!({
+            "name": "release/*",
+            "push_access_levels": [{ "access_level_description": "No one" }],
+            "merge_access_levels": [],
+            "allow_force_push": true,
+        }));
+
+        let values: Vec<_> = gitlab.iter().map(|(_, value)| value.as_str()).collect();
+
+        assert_eq!(values, ["release/*", "No one", "Not shown", "Yes"]);
     }
 }
