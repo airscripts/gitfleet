@@ -237,8 +237,41 @@ pub fn get_token_optional() -> Option<String> {
 }
 
 pub fn resolve_provider_context() -> Result<ProviderContext, ConfigError> {
-    let profile_name = get_resolved_profile()?;
+    context_of_profile(get_resolved_profile()?)
+}
 
+/// Finds the only profile for a server, for work that spans several of them. More than one could
+/// be different people, so then there is none.
+///
+/// Whoever names a profile with `GITFLEET_PROFILE` wants that one and no other.
+pub fn find_context_for_server(
+    provider: ProviderId,
+    host: &str,
+) -> Result<Option<ProviderContext>, ConfigError> {
+    if std::env::var_os(GITFLEET_PROFILE_ENV).is_some() {
+        return Ok(None);
+    }
+
+    let mut matches = read_credentials()?
+        .profiles
+        .into_iter()
+        .filter(|(_, profile)| {
+            profile_provider(profile) == Some(provider)
+                && profile
+                    .host
+                    .as_deref()
+                    .unwrap_or(provider.default_host())
+                    .eq_ignore_ascii_case(host)
+        })
+        .map(|(name, _)| name);
+
+    match (matches.next(), matches.next()) {
+        (Some(name), None) => context_of_profile(name).map(Some),
+        _ => Ok(None),
+    }
+}
+
+fn context_of_profile(profile_name: String) -> Result<ProviderContext, ConfigError> {
     let profile = get_profile(&profile_name)?.unwrap_or(Profile {
         token: None,
         host: None,

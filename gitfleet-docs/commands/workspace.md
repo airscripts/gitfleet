@@ -17,8 +17,8 @@ archiving multiple compatible repositories.
 ## Before You Run
 
 Define a small workspace first and inspect it with `workspace list`. Use
-provider-qualified targets when a fleet spans hosts or providers. Workspace
-mutations run only against targets that match the active provider and host.
+provider-qualified targets when a fleet spans hosts or providers, and add one
+profile for each server.
 
 ## Common Commands
 
@@ -30,9 +30,12 @@ mutations run only against targets that match the active provider and host.
 
 ## Provider Support
 
-Workspace definitions are local. Provider-backed workspace mutations run only
-against repositories matching the active provider and host; other targets are
-reported as skipped.
+Workspace definitions are local, and can span all providers.
+
+Repositories on the server of the active profile are archived through that profile.
+Others are archived through the profile for their server when there is exactly one
+and it has a token. The rest are reported as skipped. With `GITFLEET_PROFILE`, only
+the named profile is used.
 
 ## Safety Notes
 
