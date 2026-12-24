@@ -43,8 +43,9 @@ protection. One that somebody adds in the moment between them is lost, so do not
 while others change the rules of that branch.
 
 GitLab follows the weakest of all rules for a branch. A pattern such as `release/*` is an
-error there when another rule can cover one of its branches, such as `release/1`. Protect
-the other branches by their names, or change the rules in the settings of the repository.
+error there when it would weaken a stricter rule, such as one that lets nobody merge into
+`release/1`. Protect the other branches by their names, or change the rules in the
+settings of the repository.
 On Forgejo and Gitea, the rule that is there already stays in effect.
 
 To change an existing protection, use the settings of the repository on the server, or

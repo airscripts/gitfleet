@@ -40,8 +40,8 @@ Semantic Versioning.
 - `policy branch-protection set` keeps a protection that is there already. On GitHub it
   dropped the required reviews, the required checks, and the restrictions. It now shows
   what is there and says that nothing changed, as on GitLab, where it failed before.
-  On GitLab, a pattern that can cover the branches of another rule is an error, because the
-  weakest rule wins there.
+  On GitLab, a pattern that would weaken a stricter rule is an error, because the weakest rule
+  wins there.
 - `--dry-run` no longer lets a command make its change. Commands such as `issue create`,
   `secret set`, and `repo rename` ignored it, and now show what they would do. `auth login`
   and `change merge` stop with exit code 3, because a preview of them would be a guess.

@@ -33,7 +33,7 @@ gitfleet issue create "Broken Build" --repo owner/repository --dry-run
   has to ask for a token and check it. Only the server can tell whether and how a change
   merges, and `change view` shows what it knows.
 
-A dry run asks for no confirmation. It neither asks for a secret nor reads one from standard
+A dry run asks nothing: it needs no confirmation, and what is missing is an error. It neither asks for a secret nor reads one from standard
 input, so it does not notice an empty one. When a command would change nothing, it says so.
 See [Output](./output.md#previews-in-json) for the JSON.
 
@@ -42,7 +42,10 @@ What a preview hides:
 - The values of `secret set`, `variable set`, webhook secrets, and SSH and GPG keys.
 - The value of `config set`, except for the keys `provider` and `host`.
 - What an alias stands for.
-- The user and the password of every address, and all of a webhook address but its server.
+- The user and the password in an argument that is an address: a repository, `--repo`,
+  `--repos`, `--host`, `--homepage`, and the key `host`. An address with an `@` after its
+  server is hidden as a whole.
+- All of a webhook address but its server.
 - Every value in the body and the query of a raw request. The names of the fields and the
   path are shown.
 
