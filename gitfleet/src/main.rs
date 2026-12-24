@@ -381,11 +381,13 @@ async fn main() {
 
     let theme = gitfleet_core::theme::Theme::parse(&cli.theme);
 
+    let invocation = dry_run::Invocation::new(&matches);
+    let is_preview = cli.dry_run && invocation.effect() != Some(dry_run::Effect::Reads);
+
     let renderer = gitfleet_core::output::Renderer::new(mode)
         .with_theme(theme)
-        .with_yes(cli.yes);
-
-    let invocation = dry_run::Invocation::new(&matches);
+        .with_yes(cli.yes)
+        .with_preview(is_preview);
 
     if cli.dry_run {
         gitfleet_core::dry_run::turn_on();
@@ -412,7 +414,8 @@ async fn main() {
 
                 let fallback_renderer = gitfleet_core::output::Renderer::new(mode)
                     .with_theme(theme)
-                    .with_yes(cli.yes);
+                    .with_yes(cli.yes)
+                    .with_preview(is_preview);
                 fallback_renderer.write_error_for(&e);
                 std::process::exit(1);
             }
@@ -492,12 +495,16 @@ async fn main() {
 
     // Also when the command went on after its change was stopped, because the change is what counts.
     if let Some(change) = gitfleet_core::dry_run::stopped_change() {
-        invocation.show_preview(&app, uses_profile, &change);
+        if !app.show_preview() {
+            invocation.show_preview(&app, uses_profile, &change);
+        }
 
         return;
     }
 
-    if cli.dry_run && result.is_ok() && invocation.effect() == Some(dry_run::Effect::Previews) {
+    let should_change = invocation.effect() == Some(dry_run::Effect::Previews) || app.has_preview();
+
+    if cli.dry_run && result.is_ok() && should_change {
         eprintln!("Dry run: this would change nothing.");
     }
 

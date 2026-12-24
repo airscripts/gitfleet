@@ -129,18 +129,14 @@ pub async fn run(cmd: SnippetCommand, app: &App) -> Result<(), GitfleetError> {
 
         SnippetCommand::Delete { id, yes } => {
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": format!("snippet {id}"),
-                    }));
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would delete snippet {id}"), "warning");
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete snippet {id}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

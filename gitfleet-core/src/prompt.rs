@@ -81,12 +81,14 @@ pub fn hidden_value(
         return Ok(value);
     }
 
-    if std::io::stdin().is_terminal() {
-        // The preview does not show the value, so nobody has to type it.
-        if crate::dry_run::is_on() {
-            return Ok("dry-run".to_string());
-        }
+    let is_terminal = std::io::stdin().is_terminal();
 
+    // The preview does not show the value, so nobody has to type it, and no pipe has to end.
+    if crate::dry_run::is_on() && (is_terminal || from_input) {
+        return Ok("dry-run".to_string());
+    }
+
+    if is_terminal {
         guard_non_interactive(&format!("{message} (pass it through standard input)"), mode)?;
 
         return require_value(prompt_password(message)?, message);

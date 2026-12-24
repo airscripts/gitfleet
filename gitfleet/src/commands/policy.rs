@@ -156,20 +156,14 @@ async fn run_branch_protection(
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": format!("{repo_str} branch protection {branch}"),
-                    }));
-                } else {
-                    app.renderer().render_box(
-                        &format!("Would delete branch protection for '{branch}' from {repo_str}"),
-                        "warning",
-                    );
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete branch protection for '{branch}' from {repo_str}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(
@@ -376,20 +370,14 @@ async fn run_tag_protection(cmd: TagProtectionSubcommand, app: &App) -> Result<(
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": format!("{repo_str} tag protection rule {identifier}"),
-                    }));
-                } else {
-                    app.renderer().render_box(
-                        &format!("Would delete tag protection rule {identifier} from {repo_str}"),
-                        "warning",
-                    );
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete tag protection rule {identifier} from {repo_str}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

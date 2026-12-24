@@ -124,18 +124,14 @@ async fn run_ssh_key(cmd: SshKeySubcommand, app: &App) -> Result<(), GitfleetErr
 
         SshKeySubcommand::Delete { key_id, yes } => {
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": format!("SSH key {key_id}"),
-                    }));
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would delete SSH key {key_id}"), "warning");
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete SSH key {key_id}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(
@@ -228,18 +224,14 @@ async fn run_gpg_key(cmd: GpgKeySubcommand, app: &App) -> Result<(), GitfleetErr
 
         GpgKeySubcommand::Delete { key_id, yes } => {
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": format!("GPG key {key_id}"),
-                    }));
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would delete GPG key {key_id}"), "warning");
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete GPG key {key_id}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

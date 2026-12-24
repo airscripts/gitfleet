@@ -935,8 +935,10 @@ pub fn set_alias(name: &str, expansion: &str, force: bool) -> Result<(), ConfigE
     })
 }
 
+/// Needs no lock, because files are replaced whole. This runs before the options are known, and a
+/// lock would leave a file behind also in a dry run.
 pub fn get_alias(name: &str) -> Option<String> {
-    let creds = read_credentials().ok()?;
+    let creds = read_credentials_unlocked().ok()?;
     creds.aliases.get(name).cloned()
 }
 

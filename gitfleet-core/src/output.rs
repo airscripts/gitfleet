@@ -6,6 +6,7 @@ use crate::{errors::GitfleetError, errors::RateLimitError};
 pub struct Renderer {
     mode: OutputMode,
     yes: bool,
+    is_preview: bool,
     palette: Palette,
 }
 
@@ -14,6 +15,7 @@ impl Renderer {
         Self {
             mode,
             yes: false,
+            is_preview: false,
             palette: Palette::new(),
         }
     }
@@ -21,6 +23,21 @@ impl Renderer {
     pub fn with_yes(mut self, yes: bool) -> Self {
         self.yes = yes;
         self
+    }
+
+    /// For a command that would change something without `--dry-run`. Its results say that they are
+    /// of a dry run, and its addresses come without a user and a password.
+    pub fn with_preview(mut self, is_preview: bool) -> Self {
+        self.is_preview = is_preview;
+        self
+    }
+
+    fn safe<'a>(&self, text: &'a str) -> std::borrow::Cow<'a, str> {
+        if self.is_preview {
+            crate::dry_run::without_credentials(text)
+        } else {
+            text.into()
+        }
     }
 
     pub fn with_theme(mut self, theme: Theme) -> Self {
@@ -59,7 +76,17 @@ impl Renderer {
             return;
         }
 
-        match serde_json::to_string_pretty(result) {
+        let mut result = std::borrow::Cow::Borrowed(result);
+
+        if self.is_preview {
+            clean_addresses(result.to_mut());
+
+            if result.is_object() {
+                result.to_mut()["dry_run"] = true.into();
+            }
+        }
+
+        match serde_json::to_string_pretty(&result) {
             Ok(json) => println!("{json}"),
             Err(e) => eprintln!("Error serializing output: {e}"),
         }
@@ -70,7 +97,7 @@ impl Renderer {
             return;
         }
 
-        println!("{value}");
+        println!("{}", self.safe(value));
     }
 
     pub fn write_blank_line(&self) {
@@ -107,6 +134,8 @@ impl Renderer {
         if self.is_silent() {
             return;
         }
+
+        let message = &*self.safe(message);
 
         if self.is_json() {
             let mut obj = serde_json::json!({
@@ -279,7 +308,7 @@ impl Renderer {
                 "{}{} {}",
                 prefix,
                 pad_right(&rendered_label, label_width),
-                value
+                self.safe(value)
             );
         }
 
@@ -316,6 +345,8 @@ impl Renderer {
         if !self.is_human() {
             return;
         }
+
+        let content = &*self.safe(content);
 
         let p = &self.palette;
         let (icon, _label) = match style {
@@ -451,6 +482,17 @@ impl Renderer {
         }
 
         println!("{message}");
+    }
+}
+
+fn clean_addresses(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::String(text) => {
+            *text = crate::dry_run::without_credentials(text).into_owned();
+        }
+        serde_json::Value::Array(values) => values.iter_mut().for_each(clean_addresses),
+        serde_json::Value::Object(fields) => fields.values_mut().for_each(clean_addresses),
+        _ => {}
     }
 }
 

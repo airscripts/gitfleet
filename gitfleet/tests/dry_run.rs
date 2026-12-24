@@ -152,7 +152,7 @@ const CALLS: &[(Expected, &str)] = &[
     (Preview, "review comment create 1 Text"),
     (Read, "review reaction list 1"),
     (Preview, "review reaction create 1 heart"),
-    (Preview, "review reaction delete 1 1"),
+    (GitHubPreview, "review reaction delete 1 1"),
     (Read, "runner list"),
     (Preview, "runner remove 1"),
     (Read, "search issues word"),
@@ -277,6 +277,11 @@ name = "repo"
             serde_json::json!([{ "id": 1, "name": "bug", "color": "ff0000", "description": "" }]),
         );
         computer.answer(
+            "repos/org/repo/releases/tags/v1",
+            serde_json::json!({ "id": 1, "tag_name": "v1" }),
+        );
+        computer.answer("orgs/acme/members/ann", serde_json::json!({}));
+        computer.answer(
             "repos/org/repo/wiki/pages",
             serde_json::json!([{ "title": "Home", "sub_url": "Home" }]),
         );
@@ -304,6 +309,10 @@ name = "repo"
 
     /// Runs in a clone of a repository on the server of the profile.
     fn run(&self, arguments: &[&str], profile: &str) -> Output {
+        self.command(arguments, profile).output().unwrap()
+    }
+
+    fn command(&self, arguments: &[&str], profile: &str) -> std::process::Command {
         let mut command = std::process::Command::new(assert_cmd::cargo::cargo_bin("gitfleet"));
 
         without_git_variables(&mut command);
@@ -324,7 +333,7 @@ name = "repo"
             command.env("GITFLEET_PROFILE", profile);
         }
 
-        command.output().unwrap()
+        command
     }
 
     /// The requests other than reads that reached the server.
@@ -537,6 +546,15 @@ fn a_dry_run_still_checks_the_arguments() {
         (vec!["alias", "delete", "none"], "not found"),
         (vec!["auth", "switch", "none"], "not found"),
         (vec!["environment", "create", "live"], "does not support"),
+        (vec!["environment", "delete", "live"], "does not support"),
+        (vec!["workspace", "remove", "none"], "not found"),
+        (
+            vec!["workspace", "define", "--name", "new", "--repos", "bad!!"],
+            "Invalid repository",
+        ),
+        (vec!["label", "delete", "none"], "not found"),
+        (vec!["wiki", "delete", "None"], "not found"),
+        (vec!["policy", "tag-protection", "delete", "v1"], "number"),
     ] {
         let output = computer.run(&[&arguments[..], &["--dry-run"]].concat(), "tea");
         let error = String::from_utf8(output.stderr).unwrap();
@@ -569,4 +587,171 @@ fn a_command_that_would_change_nothing_says_so() {
 
     assert!(output.status.success(), "{error}");
     assert!(error.contains("this would change nothing"), "{error}");
+}
+
+#[test]
+fn a_protected_branch_is_shown_as_part_of_a_dry_run() {
+    let computer = Computer::new();
+
+    computer.answer(
+        "repos/org/repo/branches/kept",
+        serde_json::json!({ "name": "kept", "effective_branch_protection_name": "kept" }),
+    );
+    computer.answer(
+        "repos/org/repo/branch_protections/kept",
+        serde_json::json!({ "rule_name": "kept" }),
+    );
+
+    let output = computer.run(
+        &[
+            "policy",
+            "branch-protection",
+            "set",
+            "kept",
+            "--dry-run",
+            "--json",
+        ],
+        "tea",
+    );
+
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+
+    assert_eq!(result["dry_run"], true);
+    assert_eq!(result["changed"], false);
+}
+
+#[test]
+fn a_preview_does_not_show_what_can_be_a_secret() {
+    let computer = Computer::new();
+
+    let address = format!("https://me:{SECRET}@git.example.com");
+    let clone = format!("{address}/org/repo");
+    let with_slash = format!("https://me:pass/{SECRET}@git.example.com/org/repo");
+    let without_scheme = format!("me:{SECRET}@git.example.com");
+    let token_only = format!("{SECRET}@git.example.com");
+    let member = format!("gitea@{address}:org/repo");
+    let expansion = format!("webhook create --secret {SECRET}");
+    let endpoint = format!("/user/repos?token={SECRET}&{SECRET}");
+    let body = format!(r#"{{"name":"{SECRET}","keys":[{{"key":"{SECRET}"}}, "{SECRET}"]}}"#);
+
+    for arguments in [
+        vec!["config", "set", "github_token", SECRET],
+        vec!["config", "set", "tokens", SECRET],
+        vec!["config", "set", "host", &address],
+        vec!["config", "set", "host", &without_scheme],
+        vec!["config", "set", "host", &token_only],
+        vec!["alias", "set", "hook", &expansion],
+        vec!["repo", "clone", &clone],
+        vec!["repo", "clone", &with_slash],
+        vec!["issue", "create", &clone, "--body", &clone],
+        vec!["workspace", "define", "--name", "new", "--repos", &member],
+        vec!["api", "post", "--endpoint", &endpoint, "--body", &body],
+        vec!["api", "put", "--endpoint", &endpoint, "--body", &body],
+        vec!["api", "patch", "--endpoint", &endpoint, "--body", &body],
+        vec!["api", "delete", "--endpoint", &endpoint],
+    ] {
+        for flags in [vec!["--dry-run"], vec!["--dry-run", "--json"]] {
+            let output = computer.run(&[&arguments[..], &flags].concat(), "tea");
+
+            let all = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+
+            // The workspace refuses such an address, and must not repeat it.
+            assert_eq!(
+                output.status.success(),
+                arguments[0] != "workspace",
+                "{arguments:?}: {all}"
+            );
+            assert!(!all.contains(SECRET), "{arguments:?}: {all}");
+        }
+    }
+
+    let output = computer.run(
+        &[
+            "api",
+            "post",
+            "--endpoint",
+            &endpoint,
+            "--body",
+            &body,
+            "--dry-run",
+            "--json",
+        ],
+        "tea",
+    );
+
+    let preview: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+
+    assert_eq!(preview["endpoint"], "/user/repos?token=[hidden]&[hidden]");
+    assert_eq!(
+        preview["body"],
+        serde_json::json!({ "name": "[hidden]", "keys": [{ "key": "[hidden]" }, "[hidden]"] })
+    );
+}
+
+/// The aliases are read before the options are known.
+#[test]
+fn a_dry_run_of_an_alias_leaves_no_file_behind() {
+    let computer = Computer::new();
+    let files = computer.files();
+
+    computer.run(&["co", "--dry-run"], "tea");
+
+    assert!(computer.files() == files);
+}
+
+#[test]
+fn a_dry_run_does_not_wait_for_standard_input() {
+    let computer = Computer::new();
+
+    for arguments in [
+        vec!["variable", "set", "KEY", "--stdin"],
+        vec!["secret", "set", "KEY", "--stdin"],
+        vec![
+            "webhook",
+            "create",
+            "--url",
+            "https://a.test",
+            "--events",
+            "push",
+            "--secret-stdin",
+        ],
+    ] {
+        let mut child = computer
+            .command(&[&arguments[..], &["--dry-run"]].concat(), "tea")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+
+        // Held open, like a pipe from a program that still runs.
+        let input = child.stdin.take();
+        let start = std::time::Instant::now();
+
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break Some(status);
+            }
+
+            if start.elapsed() > std::time::Duration::from_secs(20) {
+                child.kill().unwrap();
+                child.wait().unwrap();
+
+                break None;
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+
+        drop(input);
+
+        assert!(
+            status.is_some_and(|status| status.success()),
+            "{arguments:?}: {status:?}"
+        );
+    }
 }

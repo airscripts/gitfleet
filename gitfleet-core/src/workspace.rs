@@ -287,7 +287,8 @@ pub fn define(name: &str, repos: &[String]) -> Result<Workspace, GitfleetError> 
     define_with_defaults(name, repos, ProviderId::GitHub, "github.com")
 }
 
-pub fn define_with_defaults(
+/// Checks the repositories without saving anything.
+pub fn parse(
     name: &str,
     repos: &[String],
     default_provider: ProviderId,
@@ -298,10 +299,19 @@ pub fn define_with_defaults(
         .map(|r| parse_repository_with_defaults(r, default_provider, default_host))
         .collect();
 
-    let workspace = Workspace {
+    Ok(Workspace {
         name: name.to_string(),
         repositories: repositories?,
-    };
+    })
+}
+
+pub fn define_with_defaults(
+    name: &str,
+    repos: &[String],
+    default_provider: ProviderId,
+    default_host: &str,
+) -> Result<Workspace, GitfleetError> {
+    let workspace = parse(name, repos, default_provider, default_host)?;
 
     update_all(|workspaces| {
         if let Some(idx) = workspaces.iter().position(|w| w.name == name) {

@@ -8,6 +8,13 @@ pub struct App {
     renderer: Renderer,
     context: ProviderContext,
     dry_run: bool,
+    preview: std::sync::Mutex<Option<Preview>>,
+}
+
+/// What a command says about its change instead of the general preview.
+struct Preview {
+    json: serde_json::Value,
+    text: String,
 }
 
 impl App {
@@ -18,6 +25,11 @@ impl App {
         provider_id: ProviderId,
         dry_run: bool,
     ) -> Self {
+        // The safety net counts for the whole process, so it is off in unit tests, where the
+        // provider is no real one. It also answers the questions.
+        let yes = renderer.yes() || dry_run;
+        let renderer = renderer.with_yes(yes);
+
         let context = ProviderContext {
             profile_name: gitfleet_core::constants::DEFAULT_PROFILE_NAME.to_string(),
             provider: provider_id,
@@ -47,6 +59,7 @@ impl App {
             renderer,
             context,
             dry_run,
+            preview: std::sync::Mutex::new(None),
         }
     }
 
@@ -112,6 +125,49 @@ impl App {
 
     pub fn dry_run(&self) -> bool {
         self.dry_run
+    }
+
+    /// Keeps what to show when the safety net stops the command. The command goes on until then, so
+    /// whatever makes it fail also makes the dry run fail.
+    pub fn preview(&self, json: serde_json::Value, text: impl Into<String>) {
+        let text = text.into();
+
+        *self
+            .preview
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Preview { json, text });
+    }
+
+    pub fn has_preview(&self) -> bool {
+        self.preview
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_some()
+    }
+
+    /// Gives `false` when the command kept no preview.
+    pub fn show_preview(&self) -> bool {
+        let preview = self
+            .preview
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+
+        let Some(Preview { json, text }) = preview else {
+            return false;
+        };
+
+        self.show(&json, &text);
+
+        true
+    }
+
+    pub fn show(&self, json: &serde_json::Value, text: &str) {
+        if self.renderer.is_json() {
+            self.renderer.write_result(json);
+        } else {
+            self.renderer.render_box(text, "warning");
+        }
     }
 
     pub fn provider(&self) -> Result<&dyn gitfleet_core::provider::GitProvider, GitfleetError> {

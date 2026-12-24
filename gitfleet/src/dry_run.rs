@@ -354,6 +354,12 @@ impl Invocation {
                 "[hidden]".into()
             } else if self.name() == "webhook create" && id == "url" {
                 server_of(&values.concat()).into()
+            } else if self.name() == "config set" && id == "value" {
+                // Without the scheme, a name before the host can be a token.
+                let value = values.concat();
+                let host = value.rsplit('@').next().unwrap_or_default();
+
+                host.into()
             } else if matches!(argument.get_action(), ArgAction::Append) {
                 values.into()
             } else {
@@ -371,7 +377,9 @@ impl Invocation {
         match id {
             "value" if self.name() == "config set" => self
                 .first_value("key")
-                .is_none_or(|key| crate::commands::config::is_sensitive_key(&key)),
+                .is_none_or(|key| !matches!(key.as_str(), "provider" | "host")),
+            // An alias can hold the options of a command, with their values.
+            "expansion" => true,
             "key" => self.path.first().is_some_and(|name| name == "identity"),
             "value" | "secret" | "token" | "password" | "armored_public_key" => true,
             _ => false,
@@ -506,6 +514,9 @@ mod tests {
             vec!["secret", "set", "KEY", "hunter2"],
             vec!["variable", "set", "KEY", "hunter2"],
             vec!["config", "set", "token", "hunter2"],
+            vec!["config", "set", "anything", "hunter2"],
+            vec!["config", "set", "host", "hunter2@git.example.com"],
+            vec!["alias", "set", "hook", "webhook create --secret hunter2"],
             vec!["identity", "ssh-key", "add", "laptop", "hunter2"],
             vec!["identity", "gpg-key", "add", "hunter2"],
             vec![

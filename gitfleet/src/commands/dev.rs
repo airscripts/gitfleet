@@ -95,18 +95,14 @@ pub async fn run(cmd: DevCommand, app: &App) -> Result<(), GitfleetError> {
 
         DevCommand::Delete { id, yes } => {
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": format!("codespace {id}"),
-                    }));
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would delete codespace {id}"), "warning");
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete codespace {id}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

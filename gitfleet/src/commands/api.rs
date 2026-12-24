@@ -4,6 +4,8 @@ use gitfleet_core::provider::ProviderCapability;
 
 use crate::app::App;
 
+const HIDDEN: &str = "[hidden]";
+
 #[derive(Subcommand, Debug)]
 pub enum ApiCommand {
     #[command(about = "Send a raw GET request to the provider API.")]
@@ -89,19 +91,7 @@ pub async fn run(cmd: ApiCommand, app: &App) -> Result<(), GitfleetError> {
             })?;
 
             if app.dry_run() {
-                let preview = serde_json::json!({
-                    "dry_run": true,
-                    "action": "post",
-                    "endpoint": endpoint,
-                    "body": parsed,
-                });
-
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&preview);
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would send {preview}"), "warning");
-                }
+                show_preview(app, "post", &endpoint, Some(&parsed));
 
                 return Ok(());
             }
@@ -136,19 +126,7 @@ pub async fn run(cmd: ApiCommand, app: &App) -> Result<(), GitfleetError> {
             })?;
 
             if app.dry_run() {
-                let preview = serde_json::json!({
-                    "dry_run": true,
-                    "action": "put",
-                    "endpoint": endpoint,
-                    "body": parsed,
-                });
-
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&preview);
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would send {preview}"), "warning");
-                }
+                show_preview(app, "put", &endpoint, Some(&parsed));
 
                 return Ok(());
             }
@@ -183,19 +161,7 @@ pub async fn run(cmd: ApiCommand, app: &App) -> Result<(), GitfleetError> {
             })?;
 
             if app.dry_run() {
-                let preview = serde_json::json!({
-                    "dry_run": true,
-                    "action": "patch",
-                    "endpoint": endpoint,
-                    "body": parsed,
-                });
-
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&preview);
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would send {preview}"), "warning");
-                }
+                show_preview(app, "patch", &endpoint, Some(&parsed));
 
                 return Ok(());
             }
@@ -222,18 +188,7 @@ pub async fn run(cmd: ApiCommand, app: &App) -> Result<(), GitfleetError> {
             validate_endpoint(&endpoint)?;
 
             if app.dry_run() {
-                let preview = serde_json::json!({
-                    "dry_run": true,
-                    "action": "delete",
-                    "endpoint": endpoint,
-                });
-
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&preview);
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would send {preview}"), "warning");
-                }
+                show_preview(app, "delete", &endpoint, None);
 
                 return Ok(());
             }
@@ -256,6 +211,51 @@ pub async fn run(cmd: ApiCommand, app: &App) -> Result<(), GitfleetError> {
             Ok(())
         }
     }
+}
+
+/// Values can be secrets, wherever they are, so only the names of the fields are shown.
+fn show_preview(app: &App, action: &str, endpoint: &str, body: Option<&serde_json::Value>) {
+    let mut preview = serde_json::json!({
+        "dry_run": true,
+        "action": action,
+        "endpoint": without_query_values(endpoint),
+    });
+
+    if let Some(body) = body {
+        preview["body"] = without_values(body);
+    }
+
+    app.show(&preview, &format!("Would send {preview}"));
+}
+
+fn without_values(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(fields) => fields
+            .iter()
+            .map(|(name, value)| (name.clone(), without_values(value)))
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        serde_json::Value::Array(values) => {
+            values.iter().map(without_values).collect::<Vec<_>>().into()
+        }
+        _ => HIDDEN.into(),
+    }
+}
+
+fn without_query_values(endpoint: &str) -> String {
+    let Some((path, query)) = endpoint.split_once('?') else {
+        return endpoint.to_string();
+    };
+
+    let query: Vec<_> = query
+        .split('&')
+        .map(|field| match field.split_once('=') {
+            Some((name, _)) => format!("{name}={HIDDEN}"),
+            None => HIDDEN.to_string(),
+        })
+        .collect();
+
+    format!("{path}?{}", query.join("&"))
 }
 
 fn validate_endpoint(endpoint: &str) -> Result<(), GitfleetError> {
