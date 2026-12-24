@@ -270,7 +270,10 @@ fn validate_endpoint(endpoint: &str) -> Result<(), GitfleetError> {
             .unwrap_or(endpoint)
             .split('/')
             .any(|segment| {
-                segment == "." || segment == ".." || segment.to_ascii_lowercase().contains("%2e")
+                segment == "."
+                    || segment == ".."
+                    || segment.contains('\\')
+                    || segment.to_ascii_lowercase().contains("%2e")
             })
     {
         return Err(GitfleetError::from(UnprocessableError::new(
@@ -553,6 +556,8 @@ mod tests {
     fn test_validate_endpoint_rejects_path_traversal() {
         assert!(validate_endpoint("/../admin").is_err());
         assert!(validate_endpoint("/api/%2e%2e/admin").is_err());
+        assert!(validate_endpoint("/api/%2E./admin").is_err());
+        assert!(validate_endpoint("/..\\..\\..\\admin").is_err());
     }
 
     #[test]

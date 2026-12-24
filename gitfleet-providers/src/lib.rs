@@ -89,8 +89,12 @@ pub(crate) fn validate_relative_endpoint(endpoint: &str) -> Result<(), GitfleetE
 
     let path = endpoint.split('?').next().unwrap_or(endpoint);
 
+    // URLs treat a backslash in the path as a slash, so it would separate segments unseen.
     if path.split('/').any(|segment| {
-        segment == "." || segment == ".." || segment.to_ascii_lowercase().contains("%2e")
+        segment == "."
+            || segment == ".."
+            || segment.contains('\\')
+            || segment.to_ascii_lowercase().contains("%2e")
     }) {
         return Err(GitfleetError::new(
             "Provider endpoint must not contain path traversal segments.",
@@ -204,8 +208,19 @@ mod tests {
 
     #[test]
     fn test_validate_relative_endpoint_rejects_path_traversal() {
-        assert!(validate_relative_endpoint("/../admin").is_err());
-        assert!(validate_relative_endpoint("/api/%2e%2e/admin").is_err());
+        for endpoint in [
+            "/../admin",
+            "/api/%2e%2e/admin",
+            "/api/%2E./admin",
+            "/api/.%2e/admin",
+            "/..\\..\\..\\admin",
+            "/api\\admin",
+            "/%2e%2e\\admin",
+        ] {
+            assert!(validate_relative_endpoint(endpoint).is_err(), "{endpoint}");
+        }
+
+        assert!(validate_relative_endpoint("/search?q=a\\b..%2e").is_ok());
     }
 
     #[test]

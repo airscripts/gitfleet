@@ -672,7 +672,9 @@ async fn a_raw_change_may_answer_without_content() {
     assert_eq!(done.unwrap()["status"], "done");
     assert_eq!(deleted.unwrap()["status"], "deleted");
 
-    let escape = raw.raw_get("/../../admin").await.unwrap_err();
+    for endpoint in ["/../../admin", "/..\\..\\..\\admin"] {
+        let escape = raw.raw_get(endpoint).await.unwrap_err();
 
-    assert!(escape.to_string().contains("traversal"), "{escape}");
+        assert!(escape.to_string().contains("traversal"), "{escape}");
+    }
 }

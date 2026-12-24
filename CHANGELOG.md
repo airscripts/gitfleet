@@ -25,6 +25,8 @@ Semantic Versioning.
 
 - The repository of an SSH remote with a port, such as
   `ssh://git@git.example.com:2222/owner/repository.git`, no longer includes the
+- Raw API requests refuse a path with backslashes, which could leave the API of the
+  provider.
   port.
 
 ### Security
