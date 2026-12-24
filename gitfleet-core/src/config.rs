@@ -318,6 +318,15 @@ fn profile_provider(profile: &Profile) -> Option<ProviderId> {
     }
 }
 
+/// A profile without a host is for the default one of its provider. Where several profiles fit,
+/// one that names the host goes first, because that was chosen on purpose.
+fn profile_host(profile: &Profile) -> Option<&str> {
+    profile
+        .host
+        .as_deref()
+        .or_else(|| profile_provider(profile).map(ProviderId::default_host))
+}
+
 fn environment_token(provider: ProviderId) -> Option<String> {
     std::env::var(provider.token_variable())
         .ok()
@@ -353,10 +362,10 @@ pub fn get_token_for_host(host: &str) -> Option<String> {
         .ok()?
         .profiles
         .into_iter()
-        .filter(|(_, profile)| profile.host.as_deref().is_some_and(is_same_origin))
+        .filter(|(_, profile)| profile_host(profile).is_some_and(is_same_origin))
         .collect();
 
-    profiles.sort_by(|(left, _), (right, _)| left.cmp(right));
+    profiles.sort_by_key(|(name, profile)| (profile.host.is_none(), name.clone()));
 
     let (_, profile) = profiles.into_iter().next()?;
     let provider = profile_provider(&profile)?;
@@ -473,8 +482,7 @@ pub fn find_profile_for_remote(
         .iter()
         .filter_map(|(name, profile)| {
             let provider = profile_provider(profile)?;
-            let host = profile.host.as_deref().unwrap_or(provider.default_host());
-            let address = ServerAddress::parse(host).ok()?;
+            let address = ServerAddress::parse(profile_host(profile)?).ok()?;
 
             let found = ProfileForRemote {
                 name: name.clone(),
@@ -495,7 +503,9 @@ pub fn find_profile_for_remote(
         matches.retain(|(length, _)| Some(*length) == longest);
     }
 
-    matches.sort_by(|(_, left), (_, right)| left.name.cmp(&right.name));
+    let names_host = |name: &str| creds.profiles[name].host.is_some();
+
+    matches.sort_by_key(|(_, found)| (!names_host(&found.name), found.name.clone()));
 
     if let Ok(selected) = resolve_profile_from(&creds)
         && let Some(index) = matches.iter().position(|(_, found)| found.name == selected)
