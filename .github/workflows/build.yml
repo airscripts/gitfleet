@@ -8,11 +8,19 @@ permissions:
 
 jobs:
   cli:
-    name: CLI
+    name: CLI (${{ matrix.os }})
 
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            programs: target/x86_64-unknown-linux-gnu/release
+
+          - os: macos-latest
+            programs: target/release
+
+          - os: windows-latest
+            programs: target/release
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -27,17 +35,28 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         name: Cache Cargo
 
-      - run: cargo build --release --locked
+      # A release builds its Linux programs in the same way, so a fault shows before the tag.
+      - if: runner.os == 'Linux'
+        run: bash gitfleet-scripts/build-linux.sh x86_64-unknown-linux-gnu
+        name: Build Linux Release Binary
+
+        env:
+          CARGO_BUILD_JOBS: 4
+
+      - if: runner.os != 'Linux'
+        run: cargo build --release --locked
         name: Build Release Binary
 
         env:
           CARGO_BUILD_JOBS: 4
 
-      - run: cargo run --release --bin gitfleet -- --help
+      - run: ${{ matrix.programs }}/gitfleet --help
         name: Test CLI Help
+        shell: bash
 
-      - run: cargo run --release --bin gitfleet -- version
+      - run: ${{ matrix.programs }}/gitfleet version
         name: Test CLI Version
+        shell: bash
 
   site:
     name: Site

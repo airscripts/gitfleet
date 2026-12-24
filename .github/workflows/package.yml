@@ -65,7 +65,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         name: Cache Cargo
 
-      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: bash gitfleet-scripts/build-linux.sh ${{ matrix.target }}
+        name: Build Linux Release Binaries
+
+        env:
+          CARGO_BUILD_JOBS: 4
+
+      - if: runner.os != 'Linux'
+        run: cargo build --release --locked --target ${{ matrix.target }}
         name: Build Release Binaries
 
         env:

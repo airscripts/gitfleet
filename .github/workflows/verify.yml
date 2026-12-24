@@ -45,6 +45,9 @@ jobs:
       - run: find gitfleet-playbooks -maxdepth 1 -name '*.sh' -exec bash -n {} +
         name: Check Playbook Syntax
 
+      - run: shellcheck install.sh gitfleet-scripts/build-linux.sh gitfleet-scripts/check-glibc.sh
+        name: Check Installer And Build Scripts
+
   msrv:
     name: MSRV
     runs-on: ubuntu-latest
