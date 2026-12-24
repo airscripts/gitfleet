@@ -22,7 +22,8 @@ jobs:
 
       matrix:
         # GitHub is often short of Macs, so only main, a release, and a run by hand that asks for it test every system.
-        os: ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref_type == 'tag' || github.event.inputs.systems == 'true') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
+        # Only a release names a ref, and it can start from any branch.
+        os: ${{ fromJSON((github.ref == 'refs/heads/main' || github.ref_type == 'tag' || github.event.inputs.systems == 'true' || inputs.ref != '') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
 
     steps:
       - uses: actions/checkout@v7
