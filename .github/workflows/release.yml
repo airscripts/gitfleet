@@ -11,43 +11,67 @@ on:
   push:
     tags: ["v*"]
 
+# Each job is granted only what its called workflow asks for; only publishing may write.
+permissions: {}
+
+# Two runs for one tag must not publish at the same time, and a running release is never cut short.
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   prepare:
     name: Prepare
     uses: ./.github/workflows/prepare.yml
 
+    permissions:
+      contents: read
+
     with:
       tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
 
+  # Later jobs build the validated commit, so a tag that moves during the run changes nothing.
   verify:
     name: Verify
     needs: prepare
     uses: ./.github/workflows/verify.yml
 
+    permissions:
+      contents: read
+
     with:
-      ref: ${{ needs.prepare.outputs.tag }}
+      ref: ${{ needs.prepare.outputs.commit }}
 
   test:
     name: Test
     needs: [prepare, verify]
     uses: ./.github/workflows/test.yml
 
+    permissions:
+      contents: read
+
     with:
-      ref: ${{ needs.prepare.outputs.tag }}
+      ref: ${{ needs.prepare.outputs.commit }}
 
   package:
     name: Package
     needs: [prepare, test]
     uses: ./.github/workflows/package.yml
 
+    permissions:
+      contents: read
+
     with:
-      ref: ${{ needs.prepare.outputs.tag }}
+      ref: ${{ needs.prepare.outputs.commit }}
       version: ${{ needs.prepare.outputs.version }}
 
   checksum:
     name: Checksum
     needs: [prepare, package]
     uses: ./.github/workflows/checksum.yml
+
+    permissions:
+      contents: read
 
     with:
       version: ${{ needs.prepare.outputs.version }}
@@ -62,5 +86,6 @@ jobs:
 
     with:
       tag: ${{ needs.prepare.outputs.tag }}
+      commit: ${{ needs.prepare.outputs.commit }}
       version: ${{ needs.prepare.outputs.version }}
       prerelease: ${{ needs.prepare.outputs.prerelease }}

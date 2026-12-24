@@ -276,6 +276,22 @@ impl ProviderClient {
             .await
     }
 
+    /// Every page of a list that only a signed-in user may read. A single page would pass
+    /// for the whole list, and an audit of members or keys would miss the rest.
+    pub async fn get_all_token_required<T: serde::de::DeserializeOwned>(
+        &self,
+        endpoint: &str,
+    ) -> Result<Vec<T>, GitfleetError> {
+        if self.effective_optional_token(None).is_none() {
+            return Err(GitfleetError::from(TokenRequiredError::new(
+                "This operation requires a token with appropriate scopes.",
+                vec![],
+            )));
+        }
+
+        self.get_paginated(endpoint, None, None).await
+    }
+
     pub async fn get_paginated<T: serde::de::DeserializeOwned>(
         &self,
         endpoint: &str,

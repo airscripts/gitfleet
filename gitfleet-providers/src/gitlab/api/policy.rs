@@ -135,7 +135,7 @@ impl PolicyApi {
     ) -> Result<Option<serde_json::Value>, GitfleetError> {
         let endpoint = format!("/projects/{}/protected_branches", encode_path(project));
 
-        let mut rules: Vec<serde_json::Value> = client.get_paginated(&endpoint, None, None).await?;
+        let mut rules: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         let is_exact = |rule: &serde_json::Value| rule["name"] == branch;
         let is_covering = |rule: &serde_json::Value| {

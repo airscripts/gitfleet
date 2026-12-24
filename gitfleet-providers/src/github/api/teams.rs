@@ -12,13 +12,8 @@ impl TeamsApi {
     ) -> Result<serde_json::Value, GitfleetError> {
         let endpoint = format!("/orgs/{}/teams?per_page=100", encode_segment(org));
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list teams: {e}")))?;
+        let items: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
+        let data = serde_json::Value::Array(items);
 
         Ok(data)
     }
@@ -60,13 +55,8 @@ impl TeamsApi {
             encode_segment(team_slug)
         );
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list team members: {e}")))?;
+        let items: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
+        let data = serde_json::Value::Array(items);
 
         Ok(data)
     }

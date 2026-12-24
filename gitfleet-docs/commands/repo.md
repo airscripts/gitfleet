@@ -20,7 +20,9 @@ forking, archiving, or deleting.
 Decide whether the repository belongs to a user or organization with
 `--owner-type` when creating or listing repositories. Visibility is selected
 with flags such as `--public`, `--private`, and `--internal`; only one
-visibility flag can be used.
+visibility flag can be used. `repo edit --visibility public` asks for
+confirmation, or needs `--yes` in scripts, because a public history cannot be
+taken back.
 
 For single-clone commands, pass `owner/repository`. For bulk clone, use
 `repo clone --all` with exactly one of `--org` or `--user`. Bulk clone defaults

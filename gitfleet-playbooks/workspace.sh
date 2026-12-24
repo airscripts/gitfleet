@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
+use_isolated_config_home
 
 WORKSPACE_NAME="gitfleet-test-workspace-$GITFLEET_PLAYBOOK_RESOURCE_SUFFIX"
 TEST_REPO_NAME="gitfleet-test-workspace-$GITFLEET_PLAYBOOK_RESOURCE_SUFFIX"

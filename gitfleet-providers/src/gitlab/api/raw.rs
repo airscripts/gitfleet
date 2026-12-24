@@ -27,7 +27,7 @@ impl RawApi {
             .request_token_required(reqwest::Method::POST, endpoint, Some(body), None, None)
             .await?;
 
-        crate::parse_json(resp)
+        crate::parse_json_or_done(resp)
             .await
             .map_err(|e| GitfleetError::new(format!("Failed to parse response: {e}")))
     }
@@ -41,7 +41,7 @@ impl RawApi {
             .request_token_required(reqwest::Method::PUT, endpoint, Some(body), None, None)
             .await?;
 
-        crate::parse_json(resp)
+        crate::parse_json_or_done(resp)
             .await
             .map_err(|e| GitfleetError::new(format!("Failed to parse response: {e}")))
     }
@@ -55,7 +55,7 @@ impl RawApi {
             .request_token_required(reqwest::Method::PATCH, endpoint, Some(body), None, None)
             .await?;
 
-        crate::parse_json(resp)
+        crate::parse_json_or_done(resp)
             .await
             .map_err(|e| GitfleetError::new(format!("Failed to parse response: {e}")))
     }

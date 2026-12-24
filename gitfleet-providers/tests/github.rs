@@ -2109,6 +2109,75 @@ async fn test_access_list_org_members() {
 
 #[tokio::test]
 #[serial]
+async fn the_members_of_an_organization_are_read_past_the_first_page() {
+    let server = MockServer::start().await;
+    let next_page = format!(
+        "<{}/orgs/testorg/members?per_page=100&page=2>; rel=\"next\"",
+        server.uri()
+    );
+
+    Mock::given(method("GET"))
+        .and(path("/orgs/testorg/members"))
+        .and(query_param("page", "2"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!([{"login": "second"}])),
+        )
+        .mount(&server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/orgs/testorg/members"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("link", next_page.as_str())
+                .set_body_json(serde_json::json!([{"login": "first"}])),
+        )
+        .mount(&server)
+        .await;
+
+    setup_token();
+
+    let provider = GitHubProvider::with_base_url(&server.uri());
+    let ops = provider.access_ops().expect("access ops");
+
+    let members = ops.list_org_members("testorg").await;
+
+    teardown_token();
+
+    let members = members.expect("members");
+    let logins: Vec<&str> = members
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter_map(|member| member["login"].as_str())
+        .collect();
+
+    assert_eq!(logins, ["first", "second"]);
+}
+
+#[tokio::test]
+#[serial]
+async fn a_member_list_without_a_token_is_refused() {
+    let server = MockServer::start().await;
+
+    teardown_token();
+
+    // SAFETY: This test serializes process-environment mutation with `serial_test`.
+    unsafe { std::env::set_var("GITFLEET_PROFILE", "__gitfleet_integration_test__") };
+
+    let provider = GitHubProvider::with_base_url(&server.uri());
+    let ops = provider.access_ops().expect("access ops");
+
+    let members = ops.list_org_members("testorg").await;
+
+    teardown_token();
+
+    assert!(members.is_err());
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+#[serial]
 async fn test_analytics_traffic_views() {
     let views_json = serde_json::json!({
         "count": 100,

@@ -3,6 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 
 SNIPPET_ID=""
+SNIPPET_FILE=""
 
 setup() { :; }
 
@@ -10,7 +11,11 @@ teardown() {
   if [ -n "$SNIPPET_ID" ]; then
     gitfleet snippet delete "$SNIPPET_ID" --yes >/dev/null 2>&1 || true
   fi
-  rm -f "$GITFLEET_PLAYBOOK_TMPDIR/snippet-$GITFLEET_PLAYBOOK_RESOURCE_SUFFIX.txt"
+
+  if [ -n "$SNIPPET_FILE" ]; then
+    rm -f "$SNIPPET_FILE"
+  fi
+
   print_summary
 }
 
@@ -25,8 +30,9 @@ else
 fi
 
 step "Snippet Create"
-echo "gitfleet test snippet content" > "$GITFLEET_PLAYBOOK_TMPDIR/snippet-$GITFLEET_PLAYBOOK_RESOURCE_SUFFIX.txt"
-output=$(gitfleet snippet create --description "gitfleet-test-snippet-$GITFLEET_PLAYBOOK_RESOURCE_SUFFIX" --public --file "$GITFLEET_PLAYBOOK_TMPDIR/snippet-$GITFLEET_PLAYBOOK_RESOURCE_SUFFIX.txt" --json 2>&1) || true
+SNIPPET_FILE=$(mktemp "$GITFLEET_PLAYBOOK_TMPDIR/snippet.XXXXXX")
+echo "gitfleet test snippet content" > "$SNIPPET_FILE"
+output=$(gitfleet snippet create --description "gitfleet-test-snippet-$GITFLEET_PLAYBOOK_RESOURCE_SUFFIX" --public --file "$SNIPPET_FILE" --json 2>&1) || true
 SNIPPET_ID=$(echo "$output" | python3 -c "import sys,json; print(json.load(sys.stdin).get('id',''))" 2>/dev/null || echo "")
 
 if [ -n "$SNIPPET_ID" ]; then

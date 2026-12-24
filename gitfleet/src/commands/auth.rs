@@ -10,15 +10,24 @@ use gitfleet_providers::ProviderRegistry;
 
 use crate::app::App;
 
+const MASK_SHOWS_AT_MOST: usize = 12;
+const MASK_SUFFIX_LENGTH: usize = 4;
+
+// Never more than a quarter of the token: a fixed twelve characters would give away most
+// of a short one.
 fn mask_token(token: &str) -> String {
     let characters: Vec<char> = token.chars().collect();
+    let shown = (characters.len() / 4).min(MASK_SHOWS_AT_MOST);
 
-    if characters.len() <= 12 {
+    if shown <= MASK_SUFFIX_LENGTH {
         return "*".repeat(characters.len());
     }
 
-    let prefix: String = characters.iter().take(8).collect();
-    let suffix: String = characters.iter().rev().take(4).rev().collect();
+    let prefix_length = shown - MASK_SUFFIX_LENGTH;
+    let suffix_start = characters.len() - MASK_SUFFIX_LENGTH;
+
+    let prefix: String = characters[..prefix_length].iter().collect();
+    let suffix: String = characters[suffix_start..].iter().collect();
 
     format!("{prefix}...{suffix}")
 }
@@ -610,22 +619,34 @@ mod tests {
     use super::{mask_token, provider_of_login, setup_git_server, shell_quote};
 
     #[test]
-    fn mask_token_preserves_ascii_prefix_and_suffix() {
-        assert_eq!(mask_token("abcdefghijklmnop"), "abcdefgh...mnop");
+    fn mask_token_keeps_the_ends_of_a_long_token() {
+        let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+
+        assert_eq!(mask_token(token), "ghp_ab...6789");
+        assert_eq!(mask_token(&"a".repeat(200)), "aaaaaaaa...aaaa");
     }
 
     #[test]
     fn mask_token_handles_multibyte_characters() {
-        let masked = mask_token("токен-с-юникодом");
+        let masked = mask_token("токен-с-юникодом-и-ещё-длиннее");
 
-        assert!(masked.starts_with("токен-с-") || masked.starts_with("токен-с"));
-        assert!(masked.ends_with("одом"));
-        assert!(masked.contains("..."));
+        assert_eq!(masked, "ток...ннее");
+    }
+
+    #[test]
+    fn mask_token_shows_at_most_a_quarter() {
+        for length in 0..=64 {
+            let token = "x".repeat(length);
+            let shown = mask_token(&token).matches('x').count();
+
+            assert!(shown * 4 <= length, "{shown} of {length}");
+        }
     }
 
     #[test]
     fn mask_token_redacts_short_tokens_completely() {
         assert_eq!(mask_token("short"), "*****");
+        assert_eq!(mask_token("abcdefghijklmnop"), "*".repeat(16));
         assert_eq!(mask_token(""), "");
     }
 
