@@ -454,7 +454,7 @@ pub fn find_profile_for_remote(
 
     // One server can be at the root of a host and another below a path of it. An SSH remote does
     // not say which of them it means.
-    if !remote.is_ssh {
+    if !remote.is_ssh() {
         let longest = matches.iter().map(|(length, _)| *length).max();
 
         matches.retain(|(length, _)| Some(*length) == longest);
@@ -490,11 +490,16 @@ pub fn find_profile_for_remote(
 
 /// GitHub and GitLab profiles also match a remote on another port of their host, as they did
 /// before ports were compared.
-pub(crate) fn provider_of_profile_host(hostname: &str) -> Option<ProviderId> {
+pub fn find_profile_by_hostname(hostname: &str) -> Option<(String, ProviderId)> {
     let name = find_profile_by_host(hostname).ok().flatten()?;
     let profile = get_profile(&name).ok().flatten()?;
+    let provider = profile_provider(&profile)?;
 
-    profile_provider(&profile).filter(|provider| !provider.has_server_address())
+    (!provider.has_server_address()).then_some((name, provider))
+}
+
+pub(crate) fn provider_of_profile_host(hostname: &str) -> Option<ProviderId> {
+    find_profile_by_hostname(hostname).map(|(_, provider)| provider)
 }
 
 pub fn list_profiles() -> Result<Vec<ProfileEntry>, ConfigError> {

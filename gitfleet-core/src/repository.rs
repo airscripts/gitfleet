@@ -32,7 +32,7 @@ impl RepositoryRef {
 /// The address of a Git remote, taken apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteUrl {
-    pub is_ssh: bool,
+    pub scheme: String,
     pub hostname: String,
     pub port: Option<u16>,
     pub path: String,
@@ -46,8 +46,7 @@ pub fn repository_ref_from_remote(remote_url: &str) -> Result<RepositoryRef, Con
     let (provider, host, path) = match crate::config::find_profile_for_remote(&remote)? {
         Some(found) => (found.provider, found.host, found.repository_path),
         None => {
-            let provider = provider_of_host(&remote.hostname)
-                .ok_or_else(|| unknown_host_error(&remote.hostname))?;
+            let provider = provider_of_host(&remote).ok_or_else(|| unknown_host_error(&remote))?;
 
             (provider, remote.hostname, remote.path)
         }
@@ -92,7 +91,12 @@ pub fn known_provider(hostname: &str) -> Option<ProviderId> {
         .map(|(_, provider)| *provider)
 }
 
-fn provider_of_host(hostname: &str) -> Option<ProviderId> {
+/// Knows a server by its hostname alone. For Forgejo and Gitea that is not enough when the remote
+/// names a port or plain HTTP, because another server can answer there.
+fn provider_of_host(remote: &RemoteUrl) -> Option<ProviderId> {
+    let hostname = &remote.hostname;
+    let is_usual_address = remote.is_ssh() || (remote.scheme == "https" && remote.port.is_none());
+
     known_provider(hostname)
         .or_else(|| crate::config::provider_of_profile_host(hostname))
         .or_else(|| {
@@ -103,16 +107,19 @@ fn provider_of_host(hostname: &str) -> Option<ProviderId> {
                 .eq_ignore_ascii_case(hostname)
                 .then_some(context.provider)
         })
+        .filter(|provider| is_usual_address || !provider.has_server_address())
 }
 
-fn unknown_host_error(hostname: &str) -> ConfigError {
+fn unknown_host_error(remote: &RemoteUrl) -> ConfigError {
+    let host = remote.server();
+
     let providers: Vec<&str> = ProviderId::ALL
         .iter()
         .map(|provider| provider.name())
         .collect();
 
     ConfigError::new(format!(
-        "Unsupported git provider host: {hostname}. If a supported provider runs there, add a profile for it: gitfleet auth login --provider <{}> --host {hostname}",
+        "Unsupported git provider host: {host}. If a supported provider runs there, add a profile for it: gitfleet auth login --provider <{}> --host {host}",
         providers.join("|")
     ))
 }
@@ -123,7 +130,7 @@ impl RemoteUrl {
 
         if !has_scheme && let Some((hostname, path)) = regex_captures_scp(remote_url) {
             return Ok(Self {
-                is_ssh: true,
+                scheme: "ssh".to_string(),
                 hostname,
                 port: None,
                 path,
@@ -141,11 +148,25 @@ impl RemoteUrl {
         .map_err(|_| invalid())?;
 
         Ok(Self {
-            is_ssh: url.scheme() == "ssh",
+            scheme: url.scheme().to_string(),
             hostname: url.host_str().ok_or_else(invalid)?.to_string(),
             port: url.port(),
             path: url.path().to_string(),
         })
+    }
+
+    pub fn is_ssh(&self) -> bool {
+        matches!(self.scheme.as_str(), "ssh" | "git+ssh" | "ssh+git")
+    }
+
+    /// The server as `--host` takes it. The port of SSH is not that of the website.
+    fn server(&self) -> String {
+        let scheme = if self.scheme == "http" { "http://" } else { "" };
+
+        match self.port {
+            Some(port) if !self.is_ssh() => format!("{scheme}{}:{port}", self.hostname),
+            _ => format!("{scheme}{}", self.hostname),
+        }
     }
 }
 
@@ -352,6 +373,43 @@ mod tests {
             let selected = repository_ref_from_remote(ssh).unwrap();
 
             assert_eq!(selected.provider, ProviderId::Gitea);
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn another_port_or_scheme_of_a_known_hostname_is_another_server() {
+        let profiles = [
+            ("local", "forgejo", "localhost"),
+            ("berg", "forgejo", "codeberg.org"),
+        ];
+
+        with_profiles(&profiles, || {
+            for (remote, server) in [
+                ("http://localhost:4001/o/r", "http://localhost:4001"),
+                ("https://localhost:4001/o/r", "localhost:4001"),
+                ("http://localhost/o/r", "http://localhost"),
+                ("https://codeberg.org:8443/o/r", "codeberg.org:8443"),
+                ("http://codeberg.org:3000/o/r", "http://codeberg.org:3000"),
+                ("http://codeberg.org/o/r", "http://codeberg.org"),
+                ("http://gitea.com/o/r", "http://gitea.com"),
+            ] {
+                let error = repository_ref_from_remote(remote).unwrap_err().to_string();
+
+                assert!(error.ends_with(&format!("--host {server}")), "{error}");
+            }
+
+            for remote in [
+                "https://codeberg.org/o/r",
+                "https://codeberg.org:443/o/r",
+                "ssh://git@codeberg.org:2222/o/r",
+                "git@localhost:o/r",
+                "https://gitea.com/o/r",
+                "http://github.com/o/r",
+                "https://gitlab.com:8443/o/r",
+            ] {
+                assert!(repository_ref_from_remote(remote).is_ok(), "{remote}");
+            }
         });
     }
 

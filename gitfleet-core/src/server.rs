@@ -93,10 +93,10 @@ impl ServerAddress {
             return None;
         }
 
-        let path = if remote.is_ssh {
+        let path = if remote.is_ssh() {
             remote.path.as_str()
         } else {
-            if remote.port != self.port {
+            if remote.scheme != self.scheme || remote.port != self.port {
                 return None;
             }
 
@@ -104,7 +104,7 @@ impl ServerAddress {
         };
 
         // Without this, a server under `/git` would claim the repositories of `/github`.
-        if !remote.is_ssh && !path.starts_with('/') {
+        if !remote.is_ssh() && !path.starts_with('/') {
             return None;
         }
 
@@ -213,6 +213,7 @@ mod tests {
 
         for elsewhere in [
             "https://git.example.com/git/org/repo.git",
+            "http://git.example.com:8443/git/org/repo.git",
             "https://git.example.com:8443/org/repo.git",
             "https://git.example.com:8443/github/org/repo.git",
             "https://other.example.com:8443/git/org/repo.git",
