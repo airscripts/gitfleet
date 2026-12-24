@@ -21,6 +21,7 @@ provider expectations.
   terminal themes.
 - [Safety](./safety.md) documents confirmations, `--yes`, and `--dry-run`.
 - [Troubleshooting](./troubleshooting.md) gives common fixes.
+- [Deprecations](../DEPRECATIONS.md) lists what still works but goes in a later release.
 - [Documentation Guide](./documentation-guide.md) defines the user-first writing
   checklist for expanding these docs.
 

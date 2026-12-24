@@ -19,8 +19,9 @@ secret submission.
 Use a profile with permission to manage repository automation secrets. Leave the
 value out of `secret set`: at a terminal, Gitfleet then asks for it without showing it.
 In a script, `--stdin` reads it from standard input and drops one line break at its end.
-An empty value is refused. A value in the arguments also works, but other users of the machine can see it and shells remember it. Prefer
-short-lived tokens and rotate values after testing.
+An empty value is refused. A value in the arguments still works until 0.5.0, but other users
+of the machine can see it and shells remember it, so it is
+[deprecated](../../DEPRECATIONS.md). Prefer short-lived tokens and rotate values after testing.
 
 ## Common Commands
 

@@ -2356,3 +2356,139 @@ fn secret_values_come_from_standard_input_and_stay_out_of_the_output() {
             .stderr(predicate::str::contains("it is empty"));
     }
 }
+
+/// A home with a profile for a Forgejo server that accepts a secret and a webhook, and a clone.
+fn home_on_forgejo(
+    runtime: &tokio::runtime::Runtime,
+) -> (wiremock::MockServer, tempfile::TempDir, tempfile::TempDir) {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = runtime.block_on(MockServer::start());
+    let hook = serde_json::json!({ "id": 1, "type": "forgejo", "events": ["push"] });
+
+    for (verb, endpoint) in [("PUT", "actions/secrets/KEY"), ("POST", "hooks")] {
+        runtime.block_on(
+            Mock::given(method(verb))
+                .and(path(format!("/api/v1/repos/org/repo/{endpoint}")))
+                .respond_with(ResponseTemplate::new(201).set_body_json(hook.clone()))
+                .mount(&server),
+        );
+    }
+
+    let home = tempfile::tempdir().unwrap();
+    let clone = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+    make_clone(clone.path(), &format!("{}/org/repo.git", server.uri()));
+
+    let credentials = format!(
+        "active_profile = \"f\"\n\n[profiles.f]\nprovider = \"forgejo\"\nhost = \"{}\"\ntoken = \"secret-f\"\n",
+        server.uri()
+    );
+
+    std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
+
+    (server, home, clone)
+}
+
+const WEBHOOK: [&str; 6] = [
+    "webhook",
+    "create",
+    "--url",
+    "https://example.com",
+    "--events",
+    "push",
+];
+
+#[test]
+fn secrets_as_arguments_work_and_warn_once() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (_server, home, clone) = home_on_forgejo(&runtime);
+
+    let webhook = [&WEBHOOK[..], &["--secret", "hunter2"]].concat();
+
+    let commands: [(&[&str], &str); 3] = [
+        (&["secret", "set", "KEY", "hunter2"], "--stdin"),
+        (&webhook, "--secret-stdin"),
+        (&["config", "set", "token", "hunter2"], "--stdin"),
+    ];
+
+    for (command, replacement) in commands {
+        for flags in [&[][..], &["--json"], &["--debug"], &["--dry-run", "--json"]] {
+            let output = in_clone(home.path(), clone.path(), command)
+                .args(flags)
+                .assert()
+                .success()
+                .get_output()
+                .clone();
+
+            let stdout = String::from_utf8(output.stdout).unwrap();
+            let stderr = String::from_utf8(output.stderr).unwrap();
+
+            assert_eq!(stderr.matches("deprecated").count(), 1, "{stderr}");
+            assert!(stderr.contains("0.5.0"), "{stderr}");
+            assert!(stderr.contains(replacement), "{stderr}");
+            assert!(!stdout.contains("deprecated"), "{stdout}");
+            assert!(!format!("{stdout}{stderr}").contains("hunter2"));
+
+            if flags == ["--dry-run", "--json"] {
+                serde_json::from_str::<serde_json::Value>(&stdout).unwrap();
+                serde_json::from_str::<serde_json::Value>(&stderr).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn only_secrets_as_arguments_are_deprecated() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (_server, home, clone) = home_on_forgejo(&runtime);
+
+    let webhook = [&WEBHOOK[..], &["--secret-stdin"]].concat();
+
+    let commands: [&[&str]; 6] = [
+        &["secret", "set", "KEY", "--stdin"],
+        &webhook,
+        &WEBHOOK,
+        &["config", "set", "default_org", "acme"],
+        &["config", "set", "pin", "--stdin"],
+        &["config", "set", "token", "--stdin"],
+    ];
+
+    for command in commands {
+        in_clone(home.path(), clone.path(), command)
+            .write_stdin("hunter2\n")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("hunter2").not())
+            .stderr(predicate::str::contains("deprecated").not())
+            .stderr(predicate::str::contains("hunter2").not());
+    }
+
+    let credentials =
+        std::fs::read_to_string(home.path().join(".config/gitfleet/credentials.toml")).unwrap();
+
+    assert!(credentials.contains("token = \"hunter2\""), "{credentials}");
+    assert!(credentials.contains("pin = \"hunter2\""), "{credentials}");
+}
+
+#[test]
+fn a_missing_config_value_says_how_to_pass_it() {
+    let home = tempfile::tempdir().unwrap();
+
+    let commands = [
+        (vec!["config", "set", "token"], "--stdin"),
+        (vec!["config", "set", "host"], "as an argument"),
+        (vec!["config", "set", "host", "--stdin"], "as an argument"),
+    ];
+
+    for (command, advice) in commands {
+        in_clone(home.path(), home.path(), &command)
+            .write_stdin("value\n")
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(advice));
+    }
+}

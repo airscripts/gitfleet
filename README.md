@@ -128,6 +128,7 @@ Canonical cover, logo, and favicon files live in
 - [Workflows](./gitfleet-docs/workflows/README.md)
 - [Safety](./gitfleet-docs/safety.md)
 - [Troubleshooting](./gitfleet-docs/troubleshooting.md)
+- [Deprecations](./DEPRECATIONS.md)
 - [Architecture Overview](./gitfleet-docs/architecture-overview.md)
 - [Documentation Guide](./gitfleet-docs/documentation-guide.md)
 

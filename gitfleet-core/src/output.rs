@@ -128,6 +128,23 @@ impl Renderer {
         println!();
     }
 
+    /// Goes to standard error, so that the result on standard output stays as it is.
+    pub fn write_warning(&self, message: &str) {
+        if self.is_silent() {
+            return;
+        }
+
+        let message = &*self.safe(message);
+
+        if self.is_json() {
+            eprintln!("{}", serde_json::json!({ "warning": message }));
+            return;
+        }
+
+        let p = &self.palette;
+        eprintln!("{} {}", p.warning_bold("Warning:"), p.warning(message));
+    }
+
     pub fn write_error(&self, message: &str, hint: Option<&str>) {
         self.write_error_with_details(message, hint, None);
     }

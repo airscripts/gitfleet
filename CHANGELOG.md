@@ -16,9 +16,10 @@ Semantic Versioning.
   milestones, releases, pipelines, runners, secrets, variables, webhooks, teams,
   protected branches and tags, wikis, packages, notifications, issue templates, and
   licenses.
-- `secret set` and `variable set` ask for the value at a terminal when it is left out, and
-  `--stdin` reads it from standard input. `webhook create --secret-stdin` does both for its
-  secret. That keeps secrets out of the arguments, which other users of a machine can see.
+- `secret set`, `variable set`, and `config set` ask for the value at a terminal when it is
+  left out, and `--stdin` reads it from standard input. `webhook create --secret-stdin` does
+  both for its secret. That keeps secrets out of the arguments, which other users of a machine
+  can see.
 
 ### Changed
 
@@ -34,6 +35,14 @@ Semantic Versioning.
   hosts, and an unknown host says how to add a profile.
 - The Linux binaries run on glibc 2.28 and newer, such as Debian 10 and Ubuntu
   20.04, instead of needing glibc 2.39.
+
+### Deprecated
+
+- Secrets as arguments, which other users of a machine can see: the value of `secret set`, the
+  option `--secret` of `webhook create`, and the value of a secret key of `config set`, such as
+  `token`. They still work, warn on standard error, and go in 0.5.0. Leave the value out to
+  type it, or use `--stdin`, or `--secret-stdin` for a webhook. `DEPRECATIONS.md` has the
+  policy and the list.
 
 ### Fixed
 
