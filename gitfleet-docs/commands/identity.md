@@ -30,7 +30,7 @@ Keep key material out of shell history and logs when possible.
 
 ## Provider Support
 
-GitHub and GitLab both expose identity key support.
+All providers expose identity key support.
 
 ## Safety Notes
 

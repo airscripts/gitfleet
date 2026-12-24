@@ -26,7 +26,7 @@ using `--json` with a modeled read command.
 
 ## Provider Support
 
-GitHub and GitLab both expose browsing support.
+All providers expose browsing support.
 
 ## Safety Notes
 

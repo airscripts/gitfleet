@@ -136,10 +136,10 @@ impl SecretEncryptionError {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("Provider \"{provider}\" does not support {capability}.")]
+#[error("Provider \"{provider}\" does not support {subject}.")]
 pub struct UnsupportedCapabilityError {
     provider: ProviderId,
-    capability: ProviderCapability,
+    subject: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -160,7 +160,15 @@ impl UnsupportedCapabilityError {
     pub fn new(provider: ProviderId, capability: ProviderCapability) -> Self {
         Self {
             provider,
-            capability,
+            subject: capability.to_string(),
+        }
+    }
+
+    /// For one operation that is missing from a capability that is otherwise there.
+    pub fn operation(provider: ProviderId, operation: impl Into<String>) -> Self {
+        Self {
+            provider,
+            subject: operation.into(),
         }
     }
 }

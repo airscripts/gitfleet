@@ -50,8 +50,9 @@ owner set.
 
 ## Provider Support
 
-GitHub and GitLab both support repository operations. Fork destination and owner
-semantics can differ by provider.
+All providers support repository operations. Fork destination and owner semantics
+can differ by provider. Forgejo and Gitea repositories cannot be set to
+`internal`.
 
 ## Safety Notes
 

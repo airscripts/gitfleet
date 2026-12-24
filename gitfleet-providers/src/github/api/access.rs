@@ -1,7 +1,7 @@
 use gitfleet_core::errors::GitfleetError;
 
-use crate::github::api::path::{encode_segment, repo_path};
 use crate::github::client::ProviderClient;
+use crate::path::{encode_segment, repo_path};
 
 pub struct AccessApi;
 

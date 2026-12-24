@@ -19,7 +19,6 @@ mod notifications;
 mod orgs;
 mod packages;
 mod pages;
-mod path;
 mod projects;
 mod protection;
 mod pulls;

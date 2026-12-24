@@ -116,6 +116,8 @@ pub const GITLAB_API_BASE_URL: &str = "https://gitlab.com/api/v4";
 pub const HOST_PROVIDERS: &[(&str, ProviderId)] = &[
     ("github.com", ProviderId::GitHub),
     ("gitlab.com", ProviderId::GitLab),
+    ("codeberg.org", ProviderId::Forgejo),
+    ("gitea.com", ProviderId::Gitea),
 ];
 
 #[cfg(test)]

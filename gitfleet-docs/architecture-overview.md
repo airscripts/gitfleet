@@ -8,7 +8,7 @@ is [../AGENTS.md](../AGENTS.md).
 | Crate | Responsibility |
 | ----- | -------------- |
 | `gitfleet-core` | Provider-neutral entities, identifiers, capabilities, errors, operations, and shared infrastructure. |
-| `gitfleet-providers` | GitHub and GitLab clients, wire types, endpoint wrappers, normalization, and capability implementations. |
+| `gitfleet-providers` | GitHub and GitLab clients, one client for both Forgejo and Gitea, wire types, endpoint wrappers, normalization, and capability implementations. |
 | `gitfleet` | Product CLI crate and thin command surface over shared operations. |
 
 ## Boundaries

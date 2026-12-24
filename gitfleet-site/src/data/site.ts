@@ -18,7 +18,7 @@ export const bannerSplitIndex = 21;
 
 export const terminalTips = [
   "Install Gitfleet with Cargo and start managing repositories from one small CLI.",
-  "Use one provider-neutral vocabulary across GitHub and GitLab.",
+  "Use one provider-neutral vocabulary across GitHub, GitLab, Forgejo, and Gitea.",
   "Switch to --json when the same workflow needs to run in automation.",
   "Run gf auth status when you need to see the active profile and token state.",
   "Clone a whole owner fleet with gf repo clone --all.",
@@ -31,7 +31,7 @@ export const terminalTips = [
   "Paginated list and search commands accept --page for concrete provider pages.",
   "Human-readable output is the default for interactive terminal work.",
   "Structured output is explicit so scripts can depend on --json.",
-  "Provider capability checks prevent pretending GitHub and GitLab are identical.",
+  "Provider capability checks prevent pretending that all providers are identical.",
   "Gitfleet reports unsupported provider behavior instead of emulating it silently.",
   "Configuration lives under ~/.config/gitfleet/ in TOML format.",
   "Environment variables use the GITFLEET_ prefix.",

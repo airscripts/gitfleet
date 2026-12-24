@@ -448,11 +448,17 @@ fn build_clone_targets(
 }
 
 fn clone_url(host: &str, repository: &str, ssh: bool) -> String {
-    if ssh {
-        format!("git@{host}:{repository}.git")
-    } else {
-        format!("https://{host}/{repository}")
+    if !ssh {
+        return format!("{}/{repository}", gitfleet_core::server::web_url(host));
     }
+
+    // The port and the path are those of the web server. SSH has its own, which are set for the
+    // host in the SSH configuration.
+    let hostname = gitfleet_core::server::ServerAddress::parse(host)
+        .map(|address| address.hostname().to_string())
+        .unwrap_or_else(|_| host.to_string());
+
+    format!("git@{hostname}:{repository}.git")
 }
 
 fn clone_report_rows(targets: &[CloneTarget]) -> Vec<serde_json::Value> {
@@ -671,6 +677,20 @@ mod tests {
         assert_eq!(
             clone_url("github.com", "owner/repo", false),
             "https://github.com/owner/repo"
+        );
+    }
+
+    #[test]
+    fn a_clone_from_a_server_with_a_port_and_a_path_uses_them_only_on_the_web() {
+        let host = "http://git.example.com:3000/git";
+
+        assert_eq!(
+            clone_url(host, "org/repo", false),
+            "http://git.example.com:3000/git/org/repo"
+        );
+        assert_eq!(
+            clone_url(host, "org/repo", true),
+            "git@git.example.com:org/repo.git"
         );
     }
 

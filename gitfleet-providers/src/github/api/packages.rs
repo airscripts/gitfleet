@@ -1,8 +1,8 @@
 use gitfleet_core::errors::GitfleetError;
 use gitfleet_core::types::PackageSummary;
 
-use crate::github::api::path::{encode_segment, repo_path};
 use crate::github::client::ProviderClient;
+use crate::path::{encode_segment, repo_path};
 
 pub struct PackagesApi;
 

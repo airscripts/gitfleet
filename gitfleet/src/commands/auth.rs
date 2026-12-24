@@ -3,6 +3,8 @@ use std::path::Path;
 use clap::{Subcommand, ValueEnum};
 use gitfleet_core::errors::{ConfigError, GitfleetError, TokenRequiredError};
 use gitfleet_core::provider::{ProviderContext, ProviderId, TokenSource};
+use gitfleet_core::repository::RemoteUrl;
+use gitfleet_core::server::ServerAddress;
 use gitfleet_core::types::AuthStatus;
 use gitfleet_providers::ProviderRegistry;
 
@@ -27,11 +29,30 @@ fn shell_quote(value: &Path) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
-fn normalize_setup_git_host(
+/// Other hosts of Forgejo and Gitea have to be named with `--provider`: a token is not sent
+/// somewhere because of a guess.
+fn provider_of_login(host: Option<&str>) -> ProviderId {
+    let Some(host) = host else {
+        return ProviderId::GitHub;
+    };
+
+    let known = ServerAddress::parse(host)
+        .ok()
+        .and_then(|address| gitfleet_core::repository::known_provider(address.hostname()));
+
+    match known {
+        Some(provider) => provider,
+        None if host.contains("gitlab") => ProviderId::GitLab,
+        None => ProviderId::GitHub,
+    }
+}
+
+/// Git asks for a login with the scheme, the hostname, and the port, so the path is left out.
+fn setup_git_server(
     host: Option<&str>,
     default_host: &str,
-) -> Result<String, GitfleetError> {
-    gitfleet_core::config::normalize_host(host.unwrap_or(default_host)).map_err(GitfleetError::from)
+) -> Result<ServerAddress, GitfleetError> {
+    ServerAddress::parse(host.unwrap_or(default_host)).map_err(GitfleetError::from)
 }
 
 fn token_source_label(source: TokenSource) -> &'static str {
@@ -82,6 +103,12 @@ pub enum ProviderArg {
 
     #[value(name = "gitlab")]
     GitLab,
+
+    #[value(name = "forgejo")]
+    Forgejo,
+
+    #[value(name = "gitea")]
+    Gitea,
 }
 
 impl ProviderArg {
@@ -89,6 +116,8 @@ impl ProviderArg {
         match self {
             Self::GitHub => ProviderId::GitHub,
             Self::GitLab => ProviderId::GitLab,
+            Self::Forgejo => ProviderId::Forgejo,
+            Self::Gitea => ProviderId::Gitea,
         }
     }
 }
@@ -154,24 +183,16 @@ pub async fn run(cmd: AuthCommand, app: &App) -> Result<(), GitfleetError> {
             provider,
             profile,
         } => {
-            let provider =
-                provider
-                    .map(|provider| provider.id())
-                    .unwrap_or_else(|| match host.as_deref() {
-                        Some(host) if host.contains("gitlab") => ProviderId::GitLab,
-                        _ => ProviderId::GitHub,
-                    });
+            let provider = provider
+                .map(|provider| provider.id())
+                .unwrap_or_else(|| provider_of_login(host.as_deref()));
 
-            let host = host.unwrap_or_else(|| match provider {
-                ProviderId::GitHub => "github.com".to_string(),
-                ProviderId::GitLab => "gitlab.com".to_string(),
-            });
-            let host = gitfleet_core::config::normalize_host(&host)?;
+            let host = gitfleet_core::config::normalize_provider_host(
+                provider,
+                host.as_deref().unwrap_or(provider.default_host()),
+            )?;
 
-            let provider_name = match provider {
-                ProviderId::GitHub => "github",
-                ProviderId::GitLab => "gitlab",
-            };
+            let provider_name = provider.name();
 
             let token = gitfleet_core::prompt::prompt_password("Enter provider token:")?;
             let token = token.trim().to_string();
@@ -519,10 +540,16 @@ pub async fn run(cmd: AuthCommand, app: &App) -> Result<(), GitfleetError> {
         AuthCommand::Detect => {
             let remote_url = gitfleet_core::git::get_remote_url(None)?;
             let host = gitfleet_core::git::get_remote_host(&remote_url)?;
+            let remote = RemoteUrl::parse(&remote_url)?;
 
-            let profile = gitfleet_core::config::find_profile_by_host(&host)?.ok_or_else(|| {
-                ConfigError::new(format!("No profile configured for host \"{host}\"."))
-            })?;
+            let profile = match gitfleet_core::config::find_profile_for_remote(&remote)? {
+                Some(found) => found.name,
+                None => gitfleet_core::config::find_profile_by_hostname(&host)
+                    .map(|(name, _)| name)
+                    .ok_or_else(|| {
+                        ConfigError::new(format!("No profile configured for host \"{host}\"."))
+                    })?,
+            };
 
             gitfleet_core::config::set_active_profile(&profile)?;
 
@@ -533,7 +560,8 @@ pub async fn run(cmd: AuthCommand, app: &App) -> Result<(), GitfleetError> {
         }
 
         AuthCommand::SetupGit { host } => {
-            let host_str = normalize_setup_git_host(host.as_deref(), app.provider_host())?;
+            let server = setup_git_server(host.as_deref(), app.provider_host())?;
+            let host_str = server.to_string();
 
             let token = gitfleet_core::config::get_token_for_host(&host_str);
 
@@ -550,7 +578,7 @@ pub async fn run(cmd: AuthCommand, app: &App) -> Result<(), GitfleetError> {
 
             let helper = format!("!{} git-credential", shell_quote(&exe));
 
-            let scope = format!("credential.https://{host_str}.helper");
+            let scope = format!("credential.{}.helper", server.origin());
 
             let status = std::process::Command::new("git")
                 .args(["config", "--global", &scope, &helper])
@@ -575,7 +603,9 @@ pub async fn run(cmd: AuthCommand, app: &App) -> Result<(), GitfleetError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{mask_token, normalize_setup_git_host, shell_quote};
+    use gitfleet_core::provider::ProviderId;
+
+    use super::{mask_token, provider_of_login, setup_git_server, shell_quote};
 
     #[test]
     fn mask_token_preserves_ascii_prefix_and_suffix() {
@@ -605,10 +635,30 @@ mod tests {
     }
 
     #[test]
-    fn normalize_setup_git_host_canonicalizes_host() {
+    fn setup_git_asks_for_the_server_without_its_path() {
+        let origin = |host| setup_git_server(host, "gitlab.com").unwrap().origin();
+
+        assert_eq!(origin(Some(" GitHub.COM/")), "https://github.com");
+        assert_eq!(origin(None), "https://gitlab.com");
         assert_eq!(
-            normalize_setup_git_host(Some(" GitHub.COM/"), "gitlab.com").unwrap(),
-            "github.com"
+            origin(Some("http://git.example.com:3000/git")),
+            "http://git.example.com:3000"
         );
+    }
+
+    #[test]
+    fn a_login_only_assumes_forgejo_and_gitea_for_their_public_servers() {
+        let cases = [
+            (None, ProviderId::GitHub),
+            (Some("codeberg.org"), ProviderId::Forgejo),
+            (Some("https://Gitea.com/"), ProviderId::Gitea),
+            (Some("gitlab.example.com"), ProviderId::GitLab),
+            (Some("gitea.example.com"), ProviderId::GitHub),
+            (Some("codeberg.org.example.com"), ProviderId::GitHub),
+        ];
+
+        for (host, expected) in cases {
+            assert_eq!(provider_of_login(host), expected, "{host:?}");
+        }
     }
 }

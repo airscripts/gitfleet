@@ -209,21 +209,27 @@ fn parse_repository_with_defaults(
             .as_str()
             .to_lowercase();
 
-        let host = caps
-            .get(2)
-            .expect("capture group 2 matches host")
-            .as_str()
-            .to_string();
+        let host = caps.get(2).expect("capture group 2 matches host");
+        let path = caps.get(3).expect("capture group 3 matches path");
 
-        let path = caps.get(3).expect("capture group 3 matches path").as_str();
-        let provider = match provider_str.as_str() {
-            "github" => ProviderId::GitHub,
-            "gitlab" => ProviderId::GitLab,
-            _ => {
-                return Err(GitfleetError::new(format!(
-                    "Unsupported repository provider \"{provider_str}\"."
-                )));
-            }
+        let provider = ProviderId::from_name(&provider_str).ok_or_else(|| {
+            GitfleetError::new(format!(
+                "Unsupported repository provider \"{provider_str}\"."
+            ))
+        })?;
+
+        // The address of these servers can hold colons of its own, before a port for example.
+        let (host, path) = if provider.has_server_address() {
+            let (host, path) = value[host.start()..]
+                .rsplit_once(':')
+                .expect("the regex matched a colon after the provider");
+
+            let host = crate::config::normalize_provider_host(provider, host)
+                .map_err(GitfleetError::from)?;
+
+            (host, path)
+        } else {
+            (host.as_str().to_string(), path.as_str())
         };
 
         let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
@@ -428,6 +434,30 @@ mod tests {
         assert_eq!(result.namespace, "org");
 
         assert_eq!(result.name, "repo");
+    }
+
+    #[test]
+    fn a_repository_can_be_on_a_server_with_a_port_and_a_path() {
+        let cases = [
+            ("forgejo@codeberg.org:org/repo", "codeberg.org"),
+            (
+                "gitea@http://127.0.0.1:3000/git:org/repo",
+                "http://127.0.0.1:3000/git",
+            ),
+            (
+                "forgejo@Git.Example.com:8443:org/repo",
+                "git.example.com:8443",
+            ),
+        ];
+
+        for (written, host) in cases {
+            let repository = parse_repository(written).unwrap();
+
+            assert_eq!(repository.host, host);
+            assert_eq!(repository.full_name(), "org/repo");
+        }
+
+        assert!(parse_repository("gitea@http://user:secret@git.example.com:org/repo").is_err());
     }
 
     #[test]

@@ -115,13 +115,7 @@ pub async fn run(cmd: DevCommand, app: &App) -> Result<(), GitfleetError> {
                 app.renderer().yes() || yes,
             )?;
 
-            let repo_str = {
-                let remote = gitfleet_core::git::get_remote_url(None)?;
-
-                let parsed = gitfleet_core::repository::repository_ref_from_remote(&remote)?;
-
-                parsed.full_name()
-            };
+            let repo_str = crate::repo_util::resolve_repo(&None)?;
 
             ops.delete_codespace(&repo_str, &id).await?;
 

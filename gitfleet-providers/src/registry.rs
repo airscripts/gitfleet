@@ -3,64 +3,67 @@ use std::sync::Arc;
 use gitfleet_core::errors::UnsupportedCapabilityError;
 use gitfleet_core::provider::{GitProvider, ProviderCapability, ProviderContext, ProviderId};
 
+use crate::gitea::{Flavor, GiteaProvider};
+
 pub struct ProviderRegistry {
-    providers: std::collections::HashMap<ProviderId, Arc<dyn GitProvider>>,
+    providers: Providers,
+}
+
+type Providers = std::collections::HashMap<ProviderId, Arc<dyn GitProvider>>;
+
+fn default_provider(id: ProviderId) -> Arc<dyn GitProvider> {
+    match id {
+        ProviderId::GitHub => Arc::new(crate::github::GitHubProvider::new()),
+        ProviderId::GitLab => Arc::new(crate::gitlab::GitLabProvider::new()),
+        ProviderId::Forgejo => Arc::new(GiteaProvider::new(Flavor::Forgejo)),
+        ProviderId::Gitea => Arc::new(GiteaProvider::new(Flavor::Gitea)),
+    }
+}
+
+fn default_providers() -> Providers {
+    ProviderId::ALL
+        .iter()
+        .map(|id| (*id, default_provider(*id)))
+        .collect()
 }
 
 impl ProviderRegistry {
     pub fn new() -> Self {
-        let mut providers: std::collections::HashMap<ProviderId, Arc<dyn GitProvider>> =
-            std::collections::HashMap::new();
-
-        let github = crate::github::GitHubProvider::new();
-        providers.insert(github.id(), Arc::new(github));
-
-        let gitlab = crate::gitlab::GitLabProvider::new();
-        providers.insert(gitlab.id(), Arc::new(gitlab));
-
-        Self { providers }
+        Self {
+            providers: default_providers(),
+        }
     }
 
     pub fn with_provider(id: ProviderId, provider: Box<dyn GitProvider>) -> Self {
-        let mut providers = std::collections::HashMap::new();
+        let mut providers = Providers::new();
         providers.insert(id, Arc::from(provider));
         Self { providers }
     }
 
     pub fn with_host(provider_id: ProviderId, host: &str) -> Self {
-        let mut providers: std::collections::HashMap<ProviderId, Arc<dyn GitProvider>> =
-            std::collections::HashMap::new();
-
-        let github: Arc<dyn GitProvider> = match provider_id {
+        let provider: Arc<dyn GitProvider> = match provider_id {
             ProviderId::GitHub => Arc::new(crate::github::GitHubProvider::with_host(host)),
-            ProviderId::GitLab => Arc::new(crate::github::GitHubProvider::new()),
-        };
-
-        providers.insert(ProviderId::GitHub, github);
-        let gitlab: Arc<dyn GitProvider> = match provider_id {
-            ProviderId::GitHub => Arc::new(crate::gitlab::GitLabProvider::new()),
             ProviderId::GitLab => Arc::new(crate::gitlab::GitLabProvider::with_host(host)),
+            ProviderId::Forgejo => Arc::new(GiteaProvider::with_host(Flavor::Forgejo, host)),
+            ProviderId::Gitea => Arc::new(GiteaProvider::with_host(Flavor::Gitea, host)),
         };
 
-        providers.insert(ProviderId::GitLab, gitlab);
+        let mut providers = default_providers();
+        providers.insert(provider_id, provider);
+
         Self { providers }
     }
 
     pub fn with_context(context: &ProviderContext) -> Self {
-        let mut providers: std::collections::HashMap<ProviderId, Arc<dyn GitProvider>> =
-            std::collections::HashMap::new();
-
-        let github: Arc<dyn GitProvider> = match context.provider {
+        let provider: Arc<dyn GitProvider> = match context.provider {
             ProviderId::GitHub => Arc::new(crate::github::GitHubProvider::with_context(context)),
-            ProviderId::GitLab => Arc::new(crate::github::GitHubProvider::new()),
-        };
-        providers.insert(ProviderId::GitHub, github);
-
-        let gitlab: Arc<dyn GitProvider> = match context.provider {
-            ProviderId::GitHub => Arc::new(crate::gitlab::GitLabProvider::new()),
             ProviderId::GitLab => Arc::new(crate::gitlab::GitLabProvider::with_context(context)),
+            ProviderId::Forgejo => Arc::new(GiteaProvider::with_context(Flavor::Forgejo, context)),
+            ProviderId::Gitea => Arc::new(GiteaProvider::with_context(Flavor::Gitea, context)),
         };
-        providers.insert(ProviderId::GitLab, gitlab);
+
+        let mut providers = default_providers();
+        providers.insert(context.provider, provider);
 
         Self { providers }
     }
@@ -400,8 +403,8 @@ mod tests {
     fn test_builtin_provider_capability_lists_are_valid() {
         let registry = ProviderRegistry::new();
 
-        for provider_id in [ProviderId::GitHub, ProviderId::GitLab] {
-            let provider = registry.get(provider_id).unwrap();
+        for provider_id in ProviderId::ALL {
+            let provider = registry.get(*provider_id).unwrap();
 
             assert!(validate_provider_capabilities(provider).is_ok());
         }

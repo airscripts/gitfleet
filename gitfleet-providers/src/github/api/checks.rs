@@ -1,7 +1,7 @@
 use gitfleet_core::errors::GitfleetError;
 
-use crate::github::api::path::repo_path;
 use crate::github::client::ProviderClient;
+use crate::path::repo_path;
 
 pub struct ChecksApi;
 

@@ -1,10 +1,10 @@
 # Gitfleet
 
 [![Main](https://github.com/airscripts/gitfleet/actions/workflows/main.yml/badge.svg)](https://github.com/airscripts/gitfleet/actions/workflows/main.yml)
-[![Coverage](https://img.shields.io/badge/coverage-86.48%25-brightgreen)](https://github.com/airscripts/gitfleet/actions/workflows/test.yml)
+[![Coverage](https://img.shields.io/badge/coverage-87.19%25-brightgreen)](https://github.com/airscripts/gitfleet/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![LOC](https://img.shields.io/badge/loc-55918-blue)](gitfleet-scripts/loc.sh)
-[![Tests](https://img.shields.io/badge/tests-1839-blue)](gitfleet-scripts/tests.sh)
+[![LOC](https://img.shields.io/badge/loc-58429-blue)](gitfleet-scripts/loc.sh)
+[![Tests](https://img.shields.io/badge/tests-1872-blue)](gitfleet-scripts/tests.sh)
 
 Command every repository as one fleet.
 
@@ -12,8 +12,8 @@ Command every repository as one fleet.
 
 ## Overview
 
-Gitfleet is a provider-neutral CLI for managing repositories across GitHub and
-GitLab. It keeps one product vocabulary for repository lifecycle, changes,
+Gitfleet is a provider-neutral CLI for managing repositories across GitHub,
+GitLab, Forgejo, and Gitea. It keeps one product vocabulary for repository lifecycle, changes,
 issues, pipelines, releases, security, access, and fleet workflows while still
 respecting real provider capability differences.
 
@@ -26,6 +26,8 @@ with `--json`. The `gitfleet` and `gf` binaries are equivalent.
 | -------- | ------------ | ----------------- |
 | GitHub   | `github.com` | GitHub repositories and GitHub Enterprise hosts configured with `--host` |
 | GitLab   | `gitlab.com` | GitLab.com and self-managed GitLab hosts configured with `--host` |
+| Forgejo  | `codeberg.org` | Codeberg and self-hosted Forgejo servers configured with `--host` |
+| Gitea    | `gitea.com` | Gitea.com and self-hosted Gitea servers configured with `--host` |
 
 Gitfleet checks capabilities at runtime. If the active provider cannot perform
 an operation, Gitfleet reports that capability as unsupported instead of

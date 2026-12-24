@@ -33,7 +33,7 @@ change filters, saved searches, automation, and dashboards.
 
 ## Provider Support
 
-GitHub and GitLab both support label operations.
+All providers support label operations.
 
 ## Safety Notes
 

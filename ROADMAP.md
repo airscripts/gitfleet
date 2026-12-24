@@ -2,7 +2,7 @@
 
 Gitfleet 0.2.0 ships the provider-neutral GitHub and GitLab command surface,
 user documentation, the marketing homepage, bulk repository cloning, and
-declarative label workflows. Candidate 0.3.0 work includes broader multi-profile
+declarative label workflows. Candidate 0.3.0 work includes Forgejo and Gitea as providers, broader multi-profile
 workspace execution, declarative fleet policies, and deeper provider-specific
 operations.
 

@@ -9,14 +9,32 @@ Semantic Versioning.
 
 - Added `install.sh` and `install.ps1`, which install or update Gitfleet on
   Linux, macOS, and Windows after checking the checksum.
+- Added Forgejo and Gitea as providers, with `codeberg.org` and `gitea.com` as
+  their default hosts and any other server through `--host`, including a port, a
+  path, and plain HTTP when it is written out. They support repositories, labels,
+  search, code, browsing, identity, and raw API requests.
 
 ### Changed
 
+- `gitfleet config set provider` chooses the provider of a profile without a token
+  or a host, so that a token variable is enough for GitLab, Forgejo, and Gitea.
+- The provider of the current folder is looked up in the profiles before the public
+  hosts, and an unknown host says how to add a profile.
 - The Linux binaries run on glibc 2.28 and newer, such as Debian 10 and Ubuntu
   20.04, instead of needing glibc 2.39.
 
+### Fixed
+
+- Raw API requests refuse a path with backslashes, which could leave the API of the
+  provider.
+- The repository of an SSH remote with a port, such as
+  `ssh://git@git.example.com:2222/owner/repository.git`, no longer includes the
+  port.
+
 ### Security
 
+- `gitfleet git-credential` compares the scheme that Git asks for, so an
+  unencrypted remote no longer receives the token of an HTTPS server.
 - Updated dependencies to clear known security advisories in TLS, QUIC, JSON
   parsing, URL handling, and the library that seals repository secrets.
 - A GitLab token no longer follows a redirect to another host, such as the

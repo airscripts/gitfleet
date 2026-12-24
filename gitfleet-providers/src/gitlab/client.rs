@@ -1,16 +1,12 @@
 use gitfleet_core::constants::{
-    GITLAB_API_BASE_URL, HTTP_TIMEOUT_SECONDS, MAX_HTTP_RESPONSE_BYTES, MAX_PAGINATION_ITEMS,
-    MAX_PAGINATION_PAGES, STATUS_FORBIDDEN, STATUS_NOT_FOUND, STATUS_OK_MAX, STATUS_OK_MIN,
-    STATUS_RATE_LIMITED, STATUS_UNAUTHORIZED, STATUS_UNPROCESSABLE,
+    GITLAB_API_BASE_URL, MAX_PAGINATION_ITEMS, MAX_PAGINATION_PAGES, STATUS_NOT_FOUND,
+    STATUS_OK_MAX, STATUS_OK_MIN,
 };
 use gitfleet_core::errors::{
-    AuthError, GitfleetError, NotFoundError, RateLimitError, TokenRequiredError,
-    UnprocessableError, UnsupportedCapabilityError,
+    AuthError, GitfleetError, TokenRequiredError, UnsupportedCapabilityError,
 };
 use gitfleet_core::provider::{ProviderCapability, ProviderId};
 use reqwest::Client;
-
-const USER_AGENT: &str = concat!("gitfleet/", env!("CARGO_PKG_VERSION"));
 
 pub struct ProviderClient {
     http: Client,
@@ -26,12 +22,10 @@ impl Default for ProviderClient {
 
 impl ProviderClient {
     pub fn new() -> Self {
-        let http = Client::builder()
-            .user_agent(USER_AGENT)
-            .connect_timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECONDS))
-            .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECONDS))
+        let http = crate::transport::client_builder()
             .build()
             .unwrap_or_default();
+
         Self {
             http,
             base_url_override: None,
@@ -40,12 +34,10 @@ impl ProviderClient {
     }
 
     pub fn with_base_url(base_url: &str) -> Self {
-        let http = Client::builder()
-            .user_agent(USER_AGENT)
-            .connect_timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECONDS))
-            .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECONDS))
+        let http = crate::transport::client_builder()
             .build()
             .unwrap_or_default();
+
         Self {
             http,
             base_url_override: Some(base_url.to_string()),
@@ -126,74 +118,34 @@ impl ProviderClient {
         body: Option<serde_json::Value>,
         token: Option<&str>,
     ) -> Result<reqwest::Response, GitfleetError> {
-        let mut attempt = 1;
-
-        loop {
+        let response = crate::transport::send_with_retries("gitlab", &method, || {
             let headers = self.build_headers(token, None)?;
-            let mut req = self.http.request(method.clone(), url).headers(headers);
+            let request = self.http.request(method.clone(), url).headers(headers);
 
-            if let Some(body) = body.as_ref() {
-                req = req.json(body);
-            }
+            Ok(match body.as_ref() {
+                Some(body) => request.json(body),
+                None => request,
+            })
+        })
+        .await?;
 
-            let response = match req.send().await {
-                Ok(response) => response,
-                Err(error) => {
-                    if let Some(delay) = crate::retry::delay_for(&method, None, None, attempt) {
-                        tracing::warn!(
-                            provider = "gitlab",
-                            method = %method,
-                            attempt,
-                            ?delay,
-                            "retrying transient transport failure"
-                        );
+        if is_successful_response(&method, url, response.status().as_u16()) {
+            crate::transport::validate_response_size(&response)?;
 
-                        tokio::time::sleep(delay).await;
-                        attempt += 1;
-                        continue;
-                    }
-
-                    return Err(GitfleetError::new(format!(
-                        "Network request failed: {error}"
-                    )));
-                }
-            };
-
-            let status = response.status().as_u16();
-
-            if is_successful_response(&method, url, status) {
-                validate_response_size(&response)?;
-
-                return Ok(response);
-            }
-
-            if let Some(delay) =
-                crate::retry::delay_for(&method, Some(status), Some(response.headers()), attempt)
-            {
-                tracing::warn!(
-                    provider = "gitlab",
-                    method = %method,
-                    status,
-                    attempt,
-                    ?delay,
-                    "retrying transient provider response"
-                );
-
-                tokio::time::sleep(delay).await;
-                attempt += 1;
-                continue;
-            }
-
-            return Err(handle_error(
-                status,
-                &response,
-                token.is_some()
-                    || gitfleet_core::config::get_provider_token_optional(
-                        gitfleet_core::provider::ProviderId::GitLab,
-                    )
-                    .is_some(),
-            ));
+            return Ok(response);
         }
+
+        let has_token = token.is_some()
+            || gitfleet_core::config::get_provider_token_optional(
+                gitfleet_core::provider::ProviderId::GitLab,
+            )
+            .is_some();
+
+        Err(crate::transport::refusal(
+            &response,
+            has_token,
+            "ratelimit-",
+        ))
     }
 
     pub async fn request_token_required(
@@ -345,19 +297,6 @@ fn with_default_per_page(endpoint: &str) -> String {
     }
 }
 
-fn validate_response_size(response: &reqwest::Response) -> Result<(), GitfleetError> {
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_HTTP_RESPONSE_BYTES as u64)
-    {
-        return Err(GitfleetError::new(
-            "Provider response exceeded the configured size limit.",
-        ));
-    }
-
-    Ok(())
-}
-
 fn is_successful_response(method: &reqwest::Method, url: &str, status: u16) -> bool {
     (STATUS_OK_MIN..=STATUS_OK_MAX).contains(&status)
         || (status == reqwest::StatusCode::NOT_MODIFIED.as_u16()
@@ -387,102 +326,6 @@ fn replace_page_parameter(url: &str, page: u32) -> String {
     }
 
     format!("{base}?{}", params.join("&"))
-}
-
-fn handle_error(status: u16, response: &reqwest::Response, has_token: bool) -> GitfleetError {
-    if status == STATUS_UNAUTHORIZED && !has_token {
-        return GitfleetError::from(TokenRequiredError::new(
-            "This operation requires a token with appropriate scopes.",
-            vec![],
-        ));
-    }
-
-    if status == STATUS_RATE_LIMITED {
-        let remaining = response
-            .headers()
-            .get("ratelimit-remaining")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u32>().ok())
-            .unwrap_or(0);
-
-        let limit = response
-            .headers()
-            .get("ratelimit-limit")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u32>().ok())
-            .unwrap_or(0);
-
-        let reset = response
-            .headers()
-            .get("ratelimit-reset")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<i64>().ok())
-            .unwrap_or(0);
-
-        let reset_at = time::OffsetDateTime::from_unix_timestamp(reset)
-            .unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
-
-        let message = if has_token {
-            gitfleet_core::constants::ERROR_RATE_LIMIT_AUTHENTICATED
-        } else {
-            gitfleet_core::constants::ERROR_RATE_LIMIT_UNAUTHENTICATED
-        };
-
-        return GitfleetError::from(RateLimitError::new(message, reset_at, remaining, limit));
-    }
-
-    if status == STATUS_FORBIDDEN {
-        let remaining = response
-            .headers()
-            .get("ratelimit-remaining")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u32>().ok())
-            .unwrap_or(1);
-
-        if remaining == 0 {
-            let limit = response
-                .headers()
-                .get("ratelimit-limit")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.parse::<u32>().ok())
-                .unwrap_or(0);
-
-            let reset = response
-                .headers()
-                .get("ratelimit-reset")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.parse::<i64>().ok())
-                .unwrap_or(0);
-
-            let reset_at = time::OffsetDateTime::from_unix_timestamp(reset)
-                .unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
-
-            let message = if has_token {
-                gitfleet_core::constants::ERROR_RATE_LIMIT_AUTHENTICATED
-            } else {
-                gitfleet_core::constants::ERROR_RATE_LIMIT_UNAUTHENTICATED
-            };
-
-            return GitfleetError::from(RateLimitError::new(message, reset_at, remaining, limit));
-        }
-    }
-
-    match status {
-        STATUS_UNAUTHORIZED => {
-            GitfleetError::from(AuthError::new(gitfleet_core::constants::ERROR_UNAUTHORIZED))
-        }
-
-        STATUS_NOT_FOUND => GitfleetError::from(NotFoundError::new(
-            gitfleet_core::constants::ERROR_NOT_FOUND,
-        )),
-        STATUS_UNPROCESSABLE => GitfleetError::from(UnprocessableError::new(
-            gitfleet_core::constants::ERROR_UNPROCESSABLE,
-        )),
-        _ => GitfleetError::new(format!(
-            "{}: {status}",
-            gitfleet_core::constants::ERROR_UNEXPECTED
-        )),
-    }
 }
 
 macro_rules! impl_empty_ops {
@@ -1960,140 +1803,6 @@ mod tests {
             headers.get(reqwest::header::ACCEPT).unwrap(),
             "application/json"
         );
-    }
-
-    #[test]
-    fn test_gitlab_handle_error_unauthorized_no_token() {
-        let err = handle_error(
-            STATUS_UNAUTHORIZED,
-            &reqwest::Response::from(
-                http::Response::builder()
-                    .status(401)
-                    .body(String::new())
-                    .unwrap(),
-            ),
-            false,
-        );
-
-        assert!(err.to_string().contains("token") || err.to_string().contains("Token"));
-    }
-
-    #[test]
-    fn test_gitlab_handle_error_unauthorized_with_token() {
-        let err = handle_error(
-            STATUS_UNAUTHORIZED,
-            &reqwest::Response::from(
-                http::Response::builder()
-                    .status(401)
-                    .body(String::new())
-                    .unwrap(),
-            ),
-            true,
-        );
-
-        assert!(err.to_string().contains("nauthorized"));
-    }
-
-    #[test]
-    fn test_gitlab_handle_error_not_found() {
-        let err = handle_error(
-            STATUS_NOT_FOUND,
-            &reqwest::Response::from(
-                http::Response::builder()
-                    .status(404)
-                    .body(String::new())
-                    .unwrap(),
-            ),
-            true,
-        );
-
-        assert!(err.to_string().to_lowercase().contains("not found"));
-    }
-
-    #[test]
-    fn test_gitlab_handle_error_unprocessable() {
-        let err = handle_error(
-            STATUS_UNPROCESSABLE,
-            &reqwest::Response::from(
-                http::Response::builder()
-                    .status(422)
-                    .body(String::new())
-                    .unwrap(),
-            ),
-            true,
-        );
-
-        assert!(err.to_string().to_lowercase().contains("processable"));
-    }
-
-    #[test]
-    fn test_gitlab_handle_error_rate_limited() {
-        let err = handle_error(
-            STATUS_RATE_LIMITED,
-            &reqwest::Response::from(
-                http::Response::builder()
-                    .status(429)
-                    .header("ratelimit-remaining", "0")
-                    .header("ratelimit-limit", "5000")
-                    .header("ratelimit-reset", "0")
-                    .body(String::new())
-                    .unwrap(),
-            ),
-            true,
-        );
-
-        assert!(err.to_string().contains("Rate limit"));
-    }
-
-    #[test]
-    fn test_gitlab_handle_error_forbidden_rate_limited() {
-        let err = handle_error(
-            STATUS_FORBIDDEN,
-            &reqwest::Response::from(
-                http::Response::builder()
-                    .status(403)
-                    .header("ratelimit-remaining", "0")
-                    .header("ratelimit-limit", "5000")
-                    .header("ratelimit-reset", "0")
-                    .body(String::new())
-                    .unwrap(),
-            ),
-            true,
-        );
-
-        assert!(err.to_string().contains("Rate limit"));
-    }
-
-    #[test]
-    fn test_gitlab_handle_error_forbidden_not_rate_limited() {
-        let err = handle_error(
-            STATUS_FORBIDDEN,
-            &reqwest::Response::from(
-                http::Response::builder()
-                    .status(403)
-                    .body(String::new())
-                    .unwrap(),
-            ),
-            true,
-        );
-
-        assert!(err.to_string().contains("Unexpected"));
-    }
-
-    #[test]
-    fn test_gitlab_handle_error_unknown_status() {
-        let err = handle_error(
-            500,
-            &reqwest::Response::from(
-                http::Response::builder()
-                    .status(500)
-                    .body(String::new())
-                    .unwrap(),
-            ),
-            true,
-        );
-
-        assert!(err.to_string().contains("500"));
     }
 
     #[test]

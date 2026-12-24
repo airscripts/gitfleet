@@ -29,8 +29,9 @@ queries once you confirm the active provider and account.
 
 ## Provider Support
 
-GitHub and GitLab both expose search support, with provider-specific query
-syntax and indexing limits.
+All providers expose search support, with provider-specific query syntax and
+indexing limits. Forgejo and Gitea search plain words, without qualifiers such as
+`is:open`. Forgejo has no code search, and Gitea has it from version 29 on.
 
 ## Safety Notes
 
