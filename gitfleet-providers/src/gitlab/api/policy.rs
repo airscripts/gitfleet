@@ -24,6 +24,54 @@ fn covers(rule: &str, branch: &str) -> bool {
         .any(|index| covers(rest, &branch[index..]))
 }
 
+/// A rule that `protect_branch` makes lets nobody push, allows no force push, and lets maintainers
+/// merge and unprotect.
+const MERGE_LEVEL: u64 = 40;
+const UNPROTECT_LEVEL: u64 = 40;
+
+/// What a new rule would open for the branches of `rule`. It cannot open pushes and force pushes,
+/// because it allows neither.
+fn weakened_settings(rule: &serde_json::Value) -> Vec<&'static str> {
+    let mut settings = Vec::new();
+
+    if !allows(&rule["merge_access_levels"], MERGE_LEVEL) {
+        settings.push("who can merge");
+    }
+
+    // Without a level of its own, a rule can be removed by maintainers.
+    let unprotect = &rule["unprotect_access_levels"];
+    let has_own_level = unprotect
+        .as_array()
+        .is_some_and(|levels| !levels.is_empty());
+
+    if has_own_level && !allows(unprotect, UNPROTECT_LEVEL) {
+        settings.push("who can unprotect");
+    }
+
+    if rule["code_owner_approval_required"] == true {
+        settings.push("code owner approval");
+    }
+
+    settings
+}
+
+/// Whether everybody with a role may do something. An entry can also be for one person, group, or
+/// key, and 0 stands for nobody.
+fn allows(levels: &serde_json::Value, role: u64) -> bool {
+    let is_for_a_role = |level: &serde_json::Value| {
+        ["user_id", "group_id", "deploy_key_id", "member_role_id"]
+            .iter()
+            .all(|field| level[*field].is_null())
+    };
+
+    levels.as_array().into_iter().flatten().any(|level| {
+        is_for_a_role(level)
+            && level["access_level"]
+                .as_u64()
+                .is_some_and(|needed| needed > 0 && needed <= role)
+    })
+}
+
 /// Whether a branch can have a name that fits both.
 fn overlap(one: &str, other: &str) -> bool {
     let one: Vec<char> = one.chars().collect();
@@ -78,8 +126,8 @@ impl PolicyApi {
     }
 
     /// The rule of the branch, or else one with a pattern that covers it. GitLab lets the weakest
-    /// of several rules win, so a new one next to another could open a branch. A pattern that can
-    /// reach the branches of another rule is an error for that reason.
+    /// of several rules win, so a new one next to another could open a branch. A pattern that
+    /// would weaken another rule is an error for that reason.
     pub async fn existing_protection(
         client: &ProviderClient,
         project: &str,
@@ -105,20 +153,20 @@ impl PolicyApi {
             return Ok(Some(rules.swap_remove(index)));
         }
 
-        let overlapping: Vec<_> = rules
+        let stricter: Vec<_> = rules
             .iter()
-            .filter_map(|rule| rule["name"].as_str())
-            .filter(|name| overlap(name, branch))
-            .map(|name| format!("'{name}'"))
+            .filter_map(|rule| Some((rule["name"].as_str()?, weakened_settings(rule))))
+            .filter(|(name, settings)| !settings.is_empty() && overlap(name, branch))
+            .map(|(name, settings)| format!("'{name}' ({})", settings.join(", ")))
             .collect();
 
-        if overlapping.is_empty() {
+        if stricter.is_empty() {
             return Ok(None);
         }
 
         Err(GitfleetError::from(UnprocessableError::new(format!(
-            "'{branch}' can cover the same branches as {}, and GitLab follows the weakest rule. Nothing was changed. Protect the other branches by their names, or change the rules in the settings of the repository.",
-            overlapping.join(", ")
+            "'{branch}' can cover the same branches as a stricter rule, and GitLab follows the weakest one: {}. Nothing was changed. Protect the other branches by their names, or change the rules in the settings of the repository.",
+            stricter.join(", ")
         ))))
     }
 
@@ -135,8 +183,8 @@ impl PolicyApi {
         let body = serde_json::json!({
             "name": branch,
             "push_access_level": 0,
-            "merge_access_level": 40,
-            "unprotect_access_level": 40,
+            "merge_access_level": MERGE_LEVEL,
+            "unprotect_access_level": UNPROTECT_LEVEL,
         });
 
         let response = client

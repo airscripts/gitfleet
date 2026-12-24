@@ -4948,17 +4948,22 @@ async fn test_gitlab_leaves_a_protected_branch_alone() {
     assert!(requests.iter().all(|request| request.method == "GET"));
 }
 
-/// GitLab lets the weakest rule win, so a new pattern would open a branch with a stricter rule.
-#[tokio::test]
-#[serial]
-async fn test_gitlab_adds_no_pattern_beside_a_rule_for_the_same_branches() {
+fn protected_branch(name: &str, merge_level: u32) -> serde_json::Value {
+    serde_json::json!({
+        "name": name,
+        "push_access_levels": [{"access_level": 40, "user_id": null, "group_id": null}],
+        "merge_access_levels": [{"access_level": merge_level, "user_id": null, "group_id": null}],
+        "allow_force_push": false,
+        "code_owner_approval_required": false
+    })
+}
+
+async fn protect_beside(rule: serde_json::Value, pattern: &str) -> Result<String, String> {
     let server = MockServer::start().await;
 
     Mock::given(method("GET"))
         .and(path("/projects/org%2Frepo/protected_branches"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
-            {"name": "main"}, {"name": "release/1"}, {"name": "*-stable"}
-        ])))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([rule])))
         .mount(&server)
         .await;
 
@@ -4970,36 +4975,64 @@ async fn test_gitlab_adds_no_pattern_beside_a_rule_for_the_same_branches() {
 
     setup_token();
 
-    let provider = GitLabProvider::with_base_url(&server.uri());
-    let ops = provider.policy_ops().unwrap();
-
-    let mut results = Vec::new();
-
-    for pattern in ["release/*", "rel*", "m*n", "fix/*e"] {
-        results.push(
-            ops.protect_branch("org/repo", pattern, serde_json::json!({}))
-                .await,
-        );
-    }
-
-    // No name has both endings.
-    let free = ops
-        .protect_branch("org/repo", "fix/*-done", serde_json::json!({}))
+    let result = GitLabProvider::with_base_url(&server.uri())
+        .policy_ops()
+        .unwrap()
+        .protect_branch("org/repo", pattern, serde_json::json!({}))
         .await;
 
     teardown_token();
 
-    for (result, rules) in results.into_iter().zip([
-        "'release/1', '*-stable'",
-        "'release/1', '*-stable'",
-        "'main'",
-        "'*-stable'",
-    ]) {
-        let error = result.unwrap_err().to_string();
+    result
+        .map(|rule| rule["name"].as_str().unwrap().to_string())
+        .map_err(|error| error.to_string())
+}
 
-        assert!(error.contains(rules), "{error}");
-        assert!(error.contains("Nothing was changed"), "{error}");
+/// GitLab lets the weakest rule win, so a new pattern would open a branch with a stricter rule.
+#[tokio::test]
+#[serial]
+async fn test_gitlab_adds_no_pattern_beside_a_stricter_rule() {
+    let mut one_person = protected_branch("release/1", 40);
+    one_person["merge_access_levels"][0]["user_id"] = 5.into();
+
+    let mut owners = protected_branch("release/1", 40);
+    owners["unprotect_access_levels"] = serde_json::json!([{"access_level": 50}]);
+
+    let mut code_owners = protected_branch("release/1", 40);
+    code_owners["code_owner_approval_required"] = true.into();
+
+    for (rule, setting) in [
+        (protected_branch("release/1", 0), "who can merge"),
+        (protected_branch("release/1", 60), "who can merge"),
+        (one_person, "who can merge"),
+        (owners, "who can unprotect"),
+        (code_owners, "code owner approval"),
+        (serde_json::json!({"name": "release/1"}), "who can merge"),
+    ] {
+        for pattern in ["release/*", "rel*", "*1"] {
+            let error = protect_beside(rule.clone(), pattern).await.unwrap_err();
+
+            assert!(error.contains("'release/1'"), "{error}");
+            assert!(error.contains(setting), "{error}");
+            assert!(error.contains("Nothing was changed"), "{error}");
+        }
+
+        // Another branch.
+        assert_eq!(protect_beside(rule, "fix/*").await.unwrap(), "new");
     }
+}
 
-    assert_eq!(free.unwrap()["name"], "new");
+/// Such as the rule that GitLab makes for the default branch of a new project.
+#[tokio::test]
+#[serial]
+async fn test_gitlab_adds_a_pattern_beside_a_rule_that_it_cannot_weaken() {
+    let mut developers = protected_branch("main", 30);
+    developers["allow_force_push"] = true.into();
+    developers["unprotect_access_levels"] = serde_json::json!([{"access_level": 40}]);
+
+    for rule in [protected_branch("main", 40), developers] {
+        for pattern in ["*", "m*"] {
+            assert_eq!(protect_beside(rule.clone(), pattern).await.unwrap(), "new");
+        }
+    }
 }
