@@ -3,6 +3,7 @@ use base64::Engine;
 use gitfleet_core::constants::MAX_HTTP_RESPONSE_BYTES;
 use gitfleet_core::errors::GitfleetError;
 
+pub mod gitea;
 pub mod github;
 pub mod gitlab;
 pub mod registry;
@@ -11,6 +12,7 @@ mod path;
 mod retry;
 mod transport;
 
+pub use gitea::GiteaProvider;
 pub use github::GitHubProvider;
 pub use gitlab::GitLabProvider;
 pub use registry::ProviderRegistry;

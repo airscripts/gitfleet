@@ -17,6 +17,7 @@ pub mod prompt;
 pub mod provider;
 pub mod repository;
 pub mod secrets;
+pub mod server;
 
 pub mod spinner;
 pub mod theme;

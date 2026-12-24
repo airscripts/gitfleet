@@ -16,16 +16,25 @@ use crate::types::{
 pub enum ProviderId {
     GitHub,
     GitLab,
+    Forgejo,
+    Gitea,
 }
 
 impl ProviderId {
-    pub const ALL: &'static [ProviderId] = &[ProviderId::GitHub, ProviderId::GitLab];
+    pub const ALL: &'static [ProviderId] = &[
+        ProviderId::GitHub,
+        ProviderId::GitLab,
+        ProviderId::Forgejo,
+        ProviderId::Gitea,
+    ];
 
     /// The name in profiles, qualified repositories, and output.
     pub const fn name(self) -> &'static str {
         match self {
             ProviderId::GitHub => "github",
             ProviderId::GitLab => "gitlab",
+            ProviderId::Forgejo => "forgejo",
+            ProviderId::Gitea => "gitea",
         }
     }
 
@@ -33,6 +42,8 @@ impl ProviderId {
         match self {
             ProviderId::GitHub => "github.com",
             ProviderId::GitLab => "gitlab.com",
+            ProviderId::Forgejo => "codeberg.org",
+            ProviderId::Gitea => "gitea.com",
         }
     }
 
@@ -40,7 +51,15 @@ impl ProviderId {
         match self {
             ProviderId::GitHub => "GITFLEET_GITHUB_TOKEN",
             ProviderId::GitLab => "GITFLEET_GITLAB_TOKEN",
+            ProviderId::Forgejo => "GITFLEET_FORGEJO_TOKEN",
+            ProviderId::Gitea => "GITFLEET_GITEA_TOKEN",
         }
+    }
+
+    /// Whether the host of a profile may also say plain HTTP and the path of the server, as the
+    /// many small Forgejo and Gitea servers need.
+    pub const fn has_server_address(self) -> bool {
+        matches!(self, ProviderId::Forgejo | ProviderId::Gitea)
     }
 
     pub fn from_name(name: &str) -> Option<Self> {

@@ -56,15 +56,7 @@ pub async fn run(cmd: DiscussionCommand, app: &App) -> Result<(), GitfleetError>
             page,
         } => {
             crate::commands::validate_page(page)?;
-            let repo_str = match repo {
-                Some(r) => r,
-                None => {
-                    let remote = gitfleet_core::git::get_remote_url(None)?;
-
-                    let parsed = gitfleet_core::repository::repository_ref_from_remote(&remote)?;
-                    parsed.full_name()
-                }
-            };
+            let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             let (owner, name) = crate::repo_util::split_repo(&repo_str)?;
 
@@ -81,15 +73,7 @@ pub async fn run(cmd: DiscussionCommand, app: &App) -> Result<(), GitfleetError>
         }
 
         DiscussionCommand::View { number, repo } => {
-            let repo_str = match repo {
-                Some(r) => r,
-                None => {
-                    let remote = gitfleet_core::git::get_remote_url(None)?;
-
-                    let parsed = gitfleet_core::repository::repository_ref_from_remote(&remote)?;
-                    parsed.full_name()
-                }
-            };
+            let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             let (owner, name) = crate::repo_util::split_repo(&repo_str)?;
 
@@ -115,15 +99,7 @@ pub async fn run(cmd: DiscussionCommand, app: &App) -> Result<(), GitfleetError>
             category_id,
             repo,
         } => {
-            let repo_str = match repo {
-                Some(r) => r,
-                None => {
-                    let remote = gitfleet_core::git::get_remote_url(None)?;
-
-                    let parsed = gitfleet_core::repository::repository_ref_from_remote(&remote)?;
-                    parsed.full_name()
-                }
-            };
+            let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             let (owner, name) = crate::repo_util::split_repo(&repo_str)?;
 

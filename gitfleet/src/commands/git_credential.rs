@@ -19,13 +19,11 @@ pub async fn run(cmd: GitCredentialCommand) -> Result<(), GitfleetError> {
         GitCredentialCommand::Get => {
             let attrs = read_credential_attrs()?;
 
-            let host = attrs.get("host").cloned().unwrap_or_default();
-
-            if host.is_empty() {
+            let Some(server) = requested_server(&attrs) else {
                 return Ok(());
-            }
+            };
 
-            let token = gitfleet_core::config::get_token_for_host(&host);
+            let token = gitfleet_core::config::get_token_for_host(&server);
 
             if let Some(token) = token {
                 let username = attrs
@@ -48,6 +46,15 @@ pub async fn run(cmd: GitCredentialCommand) -> Result<(), GitfleetError> {
             Ok(())
         }
     }
+}
+
+/// Git says which protocol it will send the password over. Without it, a token for HTTPS could be
+/// asked for by an unencrypted remote.
+fn requested_server(attrs: &std::collections::HashMap<String, String>) -> Option<String> {
+    let host = attrs.get("host").filter(|host| !host.is_empty())?;
+    let protocol = attrs.get("protocol").map_or("https", String::as_str);
+
+    Some(format!("{protocol}://{host}"))
 }
 
 fn read_credential_attrs() -> Result<std::collections::HashMap<String, String>, GitfleetError> {
@@ -89,6 +96,28 @@ mod tests {
         let attrs: std::collections::HashMap<String, String> = std::collections::HashMap::new();
 
         assert!(attrs.is_empty());
+    }
+
+    #[test]
+    fn the_requested_server_keeps_the_protocol_of_git() {
+        let server = |attrs: &[(&str, &str)]| {
+            let attrs = attrs
+                .iter()
+                .map(|(name, value)| (name.to_string(), value.to_string()))
+                .collect();
+
+            requested_server(&attrs)
+        };
+
+        assert_eq!(
+            server(&[("protocol", "http"), ("host", "git.example.com:3000")]).as_deref(),
+            Some("http://git.example.com:3000")
+        );
+        assert_eq!(
+            server(&[("host", "git.example.com")]).as_deref(),
+            Some("https://git.example.com")
+        );
+        assert_eq!(server(&[("protocol", "https"), ("host", "")]), None);
     }
 
     #[test]

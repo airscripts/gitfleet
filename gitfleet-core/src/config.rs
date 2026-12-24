@@ -11,6 +11,8 @@ use crate::constants::{
 use crate::errors::ConfigError;
 use crate::file_lock::FileLock;
 use crate::provider::{ProviderCapability, ProviderContext, ProviderId, TokenSource};
+use crate::repository::RemoteUrl;
+use crate::server::ServerAddress;
 use crate::types::{CredentialsFile, Profile, ProfileRcFile};
 
 pub(crate) fn gitfleet_folder() -> Result<PathBuf, ConfigError> {
@@ -251,7 +253,10 @@ pub fn resolve_provider_context() -> Result<ProviderContext, ConfigError> {
         ))
     })?;
 
-    let host = normalize_host(profile.host.as_deref().unwrap_or(provider.default_host()))?;
+    let host = normalize_provider_host(
+        provider,
+        profile.host.as_deref().unwrap_or(provider.default_host()),
+    )?;
 
     let environment_token =
         environment_token(provider).filter(|_| host.eq_ignore_ascii_case(provider.default_host()));
@@ -296,23 +301,36 @@ pub fn get_provider_token_optional(provider: ProviderId) -> Option<String> {
     environment_token(provider)
 }
 
+/// The token for a server, for example `git.example.com:8443` or `http://127.0.0.1:3000`.
+///
+/// Git asks for a scheme and a host without the path of the server, so the path is not compared.
+/// The scheme is: a token for an HTTPS server is not given out for the same name over HTTP.
 pub fn get_token_for_host(host: &str) -> Option<String> {
-    let normalized_host = normalize_host(host).ok()?;
+    let origin = ServerAddress::parse(host).ok()?.origin();
+    let is_same_origin =
+        |host: &str| ServerAddress::parse(host).is_ok_and(|address| address.origin() == origin);
 
     if let Ok(context) = resolve_provider_context()
-        && context.host.eq_ignore_ascii_case(&normalized_host)
+        && is_same_origin(&context.host)
     {
         return context.token;
     }
 
-    let profile_name = find_profile_by_host(&normalized_host).ok().flatten()?;
-    let profile = get_profile(&profile_name).ok().flatten()?;
+    let mut profiles: Vec<(String, Profile)> = read_credentials()
+        .ok()?
+        .profiles
+        .into_iter()
+        .filter(|(_, profile)| profile.host.as_deref().is_some_and(is_same_origin))
+        .collect();
+
+    profiles.sort_by(|(left, _), (right, _)| left.cmp(right));
+
+    let (_, profile) = profiles.into_iter().next()?;
     let provider = profile_provider(&profile)?;
 
-    profile.token.or_else(|| {
-        environment_token(provider)
-            .filter(|_| normalized_host.eq_ignore_ascii_case(provider.default_host()))
-    })
+    profile
+        .token
+        .or_else(|| environment_token(provider).filter(|_| is_same_origin(provider.default_host())))
 }
 
 pub fn get_github_token_optional() -> Option<String> {
@@ -401,6 +419,82 @@ pub fn find_profile_by_host(host: &str) -> Result<Option<String>, ConfigError> {
 
     matches.sort();
     Ok(matches.into_iter().next())
+}
+
+pub struct ProfileForRemote {
+    pub name: String,
+    pub provider: ProviderId,
+    pub host: String,
+    pub repository_path: String,
+}
+
+/// Finds the profile whose server a remote is on. The selected profile wins over others for the
+/// same server.
+pub fn find_profile_for_remote(
+    remote: &RemoteUrl,
+) -> Result<Option<ProfileForRemote>, ConfigError> {
+    let creds = read_credentials()?;
+
+    let mut matches: Vec<(usize, ProfileForRemote)> = creds
+        .profiles
+        .iter()
+        .filter_map(|(name, profile)| {
+            let address = ServerAddress::parse(profile.host.as_deref()?).ok()?;
+
+            let found = ProfileForRemote {
+                name: name.clone(),
+                provider: profile_provider(profile)?,
+                host: address.to_string(),
+                repository_path: address.repository_path(remote)?,
+            };
+
+            Some((address.path_length(), found))
+        })
+        .collect();
+
+    // One server can be at the root of a host and another below a path of it. An SSH remote does
+    // not say which of them it means.
+    if !remote.is_ssh {
+        let longest = matches.iter().map(|(length, _)| *length).max();
+
+        matches.retain(|(length, _)| Some(*length) == longest);
+    }
+
+    matches.sort_by(|(_, left), (_, right)| left.name.cmp(&right.name));
+
+    if let Ok(selected) = resolve_profile_from(&creds)
+        && let Some(index) = matches.iter().position(|(_, found)| found.name == selected)
+    {
+        return Ok(Some(matches.swap_remove(index).1));
+    }
+
+    let is_ambiguous = matches
+        .windows(2)
+        .any(|pair| pair[0].1.host != pair[1].1.host || pair[0].1.provider != pair[1].1.provider);
+
+    if is_ambiguous {
+        let names: Vec<&str> = matches
+            .iter()
+            .map(|(_, found)| found.name.as_str())
+            .collect();
+
+        return Err(ConfigError::new(format!(
+            "The remote on {} could belong to the profiles {}. Choose one with GITFLEET_PROFILE.",
+            remote.hostname,
+            names.join(", ")
+        )));
+    }
+
+    Ok(matches.into_iter().next().map(|(_, found)| found))
+}
+
+/// GitHub and GitLab profiles also match a remote on another port of their host, as they did
+/// before ports were compared.
+pub(crate) fn provider_of_profile_host(hostname: &str) -> Option<ProviderId> {
+    let name = find_profile_by_host(hostname).ok().flatten()?;
+    let profile = get_profile(&name).ok().flatten()?;
+
+    profile_provider(&profile).filter(|provider| !provider.has_server_address())
 }
 
 pub fn list_profiles() -> Result<Vec<ProfileEntry>, ConfigError> {
@@ -572,6 +666,14 @@ pub fn clear_credentials() -> Result<(), ConfigError> {
 
         Ok(())
     })
+}
+
+pub fn normalize_provider_host(provider: ProviderId, value: &str) -> Result<String, ConfigError> {
+    if provider.has_server_address() {
+        return ServerAddress::parse(value).map(|address| address.to_string());
+    }
+
+    normalize_host(value)
 }
 
 pub fn normalize_host(value: &str) -> Result<String, ConfigError> {
@@ -2135,5 +2237,57 @@ host = "github.com"
         assert_eq!(profile.token, Some("ghp_test".into()));
 
         assert!(profile.extra.is_empty());
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn a_token_is_only_given_out_for_its_own_origin() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // SAFETY: This test serializes process-environment mutation with `serial_test`.
+        unsafe { std::env::set_var("GITFLEET_HOME", dir.path()) };
+        // SAFETY: This test serializes process-environment mutation with `serial_test`.
+        unsafe { std::env::remove_var("GITFLEET_PROFILE") };
+        // SAFETY: This test serializes process-environment mutation with `serial_test`.
+        unsafe { std::env::set_var("GITFLEET_GITEA_TOKEN", "from-environment") };
+
+        for (name, host) in [
+            ("secure", "git.example.com:8443/git"),
+            ("plain", "http://127.0.0.1:3000"),
+        ] {
+            let profile = Profile {
+                token: Some(format!("{name}-token")),
+                host: Some(host.to_string()),
+                provider: Some("gitea".to_string()),
+                extra: Default::default(),
+            };
+
+            add_profile(name, profile).unwrap();
+        }
+
+        let token = |host| get_token_for_host(host);
+
+        assert_eq!(
+            token("https://git.example.com:8443").as_deref(),
+            Some("secure-token")
+        );
+        assert_eq!(
+            token("http://127.0.0.1:3000").as_deref(),
+            Some("plain-token")
+        );
+
+        for elsewhere in [
+            "http://git.example.com:8443",
+            "https://git.example.com",
+            "https://127.0.0.1:3000",
+            "https://gitea.example.com",
+        ] {
+            assert_eq!(token(elsewhere), None, "{elsewhere}");
+        }
+
+        // SAFETY: This test serializes process-environment mutation with `serial_test`.
+        unsafe { std::env::remove_var("GITFLEET_GITEA_TOKEN") };
+        // SAFETY: This test serializes process-environment mutation with `serial_test`.
+        unsafe { std::env::remove_var("GITFLEET_HOME") };
     }
 }

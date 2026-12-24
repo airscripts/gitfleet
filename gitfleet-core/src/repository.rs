@@ -29,31 +29,29 @@ impl RepositoryRef {
     }
 }
 
+/// The address of a Git remote, taken apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteUrl {
+    pub is_ssh: bool,
+    pub hostname: String,
+    pub port: Option<u16>,
+    pub path: String,
+}
+
+/// Finds the provider of a remote through the profiles first and the public hosts second. A name
+/// that merely looks like that of a provider proves nothing, so it is not used.
 pub fn repository_ref_from_remote(remote_url: &str) -> Result<RepositoryRef, ConfigError> {
-    let (host, path) = parse_remote_url(remote_url)?;
+    let remote = RemoteUrl::parse(remote_url)?;
 
-    let provider = HOST_PROVIDERS
-        .iter()
-        .find(|(h, _)| h.eq_ignore_ascii_case(host.as_str()))
-        .map(|(_, p)| *p)
-        .or_else(|| {
-            let profile_name = crate::config::find_profile_by_host(&host).ok().flatten()?;
-            let profile = crate::config::get_profile(&profile_name).ok().flatten()?;
+    let (provider, host, path) = match crate::config::find_profile_for_remote(&remote)? {
+        Some(found) => (found.provider, found.host, found.repository_path),
+        None => {
+            let provider = provider_of_host(&remote.hostname)
+                .ok_or_else(|| unknown_host_error(&remote.hostname))?;
 
-            Some(match profile.provider.as_deref() {
-                Some("gitlab") => ProviderId::GitLab,
-                _ => ProviderId::GitHub,
-            })
-        })
-        .or_else(|| {
-            let context = crate::config::resolve_provider_context().ok()?;
-
-            context
-                .host
-                .eq_ignore_ascii_case(&host)
-                .then_some(context.provider)
-        })
-        .ok_or_else(|| ConfigError::new(format!("Unsupported git provider host: {host}")))?;
+            (provider, remote.hostname, remote.path)
+        }
+    };
 
     let path = path.trim_start_matches('/');
 
@@ -87,23 +85,68 @@ pub fn repository_ref_from_remote(remote_url: &str) -> Result<RepositoryRef, Con
     })
 }
 
-fn parse_remote_url(remote_url: &str) -> Result<(String, String), ConfigError> {
-    if let Some(captures) = regex_captures_scp(remote_url) {
-        return Ok(captures);
+pub fn known_provider(hostname: &str) -> Option<ProviderId> {
+    HOST_PROVIDERS
+        .iter()
+        .find(|(host, _)| host.eq_ignore_ascii_case(hostname))
+        .map(|(_, provider)| *provider)
+}
+
+fn provider_of_host(hostname: &str) -> Option<ProviderId> {
+    known_provider(hostname)
+        .or_else(|| crate::config::provider_of_profile_host(hostname))
+        .or_else(|| {
+            let context = crate::config::resolve_provider_context().ok()?;
+
+            context
+                .host
+                .eq_ignore_ascii_case(hostname)
+                .then_some(context.provider)
+        })
+}
+
+fn unknown_host_error(hostname: &str) -> ConfigError {
+    let providers: Vec<&str> = ProviderId::ALL
+        .iter()
+        .map(|provider| provider.name())
+        .collect();
+
+    ConfigError::new(format!(
+        "Unsupported git provider host: {hostname}. If a supported provider runs there, add a profile for it: gitfleet auth login --provider <{}> --host {hostname}",
+        providers.join("|")
+    ))
+}
+
+impl RemoteUrl {
+    pub fn parse(remote_url: &str) -> Result<Self, ConfigError> {
+        let has_scheme = remote_url.contains("://");
+
+        if !has_scheme && let Some((hostname, path)) = regex_captures_scp(remote_url) {
+            return Ok(Self {
+                is_ssh: true,
+                hostname,
+                port: None,
+                path,
+            });
+        }
+
+        // The address may carry a password, so it is not repeated in the error.
+        let invalid = || ConfigError::new("Invalid git remote URL.");
+
+        let url = if has_scheme {
+            url::Url::parse(remote_url)
+        } else {
+            url::Url::parse(&format!("https://{remote_url}"))
+        }
+        .map_err(|_| invalid())?;
+
+        Ok(Self {
+            is_ssh: url.scheme() == "ssh",
+            hostname: url.host_str().ok_or_else(invalid)?.to_string(),
+            port: url.port(),
+            path: url.path().to_string(),
+        })
     }
-
-    let url = url::Url::parse(remote_url)
-        .or_else(|_| url::Url::parse(&format!("https://{remote_url}")))
-        .map_err(|_| ConfigError::new(format!("Invalid git remote URL: {remote_url}")))?;
-
-    let host = url
-        .host_str()
-        .ok_or_else(|| ConfigError::new(format!("Invalid git remote URL: {remote_url}")))?
-        .to_string();
-
-    let path = url.path().to_string();
-
-    Ok((host, path))
 }
 
 fn regex_captures_scp(remote_url: &str) -> Option<(String, String)> {
@@ -122,90 +165,200 @@ fn regex_captures_scp(remote_url: &str) -> Option<(String, String)> {
 mod tests {
     use super::*;
 
+    /// Runs with these profiles, as name, provider, and host, and without those of the machine.
+    fn with_profiles(profiles: &[(&str, &str, &str)], test: impl FnOnce()) {
+        let dir = tempfile::tempdir().unwrap();
+        let original_home = std::env::var_os("GITFLEET_HOME");
+        let original_profile = std::env::var_os("GITFLEET_PROFILE");
+
+        // SAFETY: The tests that use this serialize environment mutation with `serial_test`.
+        unsafe { std::env::set_var("GITFLEET_HOME", dir.path()) };
+        // SAFETY: The tests that use this serialize environment mutation with `serial_test`.
+        unsafe { std::env::remove_var("GITFLEET_PROFILE") };
+
+        for (name, provider, host) in profiles {
+            let profile = crate::types::Profile {
+                token: Some("token".to_string()),
+                host: Some(host.to_string()),
+                provider: Some(provider.to_string()),
+                extra: Default::default(),
+            };
+
+            crate::config::add_profile(name, profile).unwrap();
+        }
+
+        test();
+
+        for (name, original) in [
+            ("GITFLEET_HOME", original_home),
+            ("GITFLEET_PROFILE", original_profile),
+        ] {
+            match original {
+                // SAFETY: As above.
+                Some(value) => unsafe { std::env::set_var(name, value) },
+                // SAFETY: As above.
+                None => unsafe { std::env::remove_var(name) },
+            }
+        }
+    }
+
     #[test]
+    #[serial_test::serial]
     fn test_parse_https_remote() {
-        let result = repository_ref_from_remote("https://github.com/airscripts/gitfleet.git");
+        with_profiles(&[], || {
+            let result = repository_ref_from_remote("https://github.com/airscripts/gitfleet.git");
 
-        assert!(result.is_ok());
+            assert!(result.is_ok());
 
-        let repo = result.unwrap();
+            let repo = result.unwrap();
 
-        assert_eq!(repo.provider, ProviderId::GitHub);
+            assert_eq!(repo.provider, ProviderId::GitHub);
 
-        assert_eq!(repo.host, "github.com");
-        assert_eq!(repo.namespace, "airscripts");
+            assert_eq!(repo.host, "github.com");
+            assert_eq!(repo.namespace, "airscripts");
 
-        assert_eq!(repo.name, "gitfleet");
+            assert_eq!(repo.name, "gitfleet");
+        });
     }
 
     #[test]
+    #[serial_test::serial]
     fn test_parse_scp_remote() {
-        let result = repository_ref_from_remote("git@github.com:airscripts/gitfleet.git");
+        with_profiles(&[], || {
+            let result = repository_ref_from_remote("git@github.com:airscripts/gitfleet.git");
 
-        assert!(result.is_ok());
+            assert!(result.is_ok());
 
-        let repo = result.unwrap();
+            let repo = result.unwrap();
 
-        assert_eq!(repo.provider, ProviderId::GitHub);
+            assert_eq!(repo.provider, ProviderId::GitHub);
 
-        assert_eq!(repo.host, "github.com");
-        assert_eq!(repo.namespace, "airscripts");
+            assert_eq!(repo.host, "github.com");
+            assert_eq!(repo.namespace, "airscripts");
 
-        assert_eq!(repo.name, "gitfleet");
+            assert_eq!(repo.name, "gitfleet");
+        });
     }
 
     #[test]
+    #[serial_test::serial]
     fn test_parse_without_git_suffix() {
-        let result = repository_ref_from_remote("https://github.com/airscripts/gitfleet");
+        with_profiles(&[], || {
+            let result = repository_ref_from_remote("https://github.com/airscripts/gitfleet");
 
-        assert!(result.is_ok());
+            assert!(result.is_ok());
 
-        let repo = result.unwrap();
+            let repo = result.unwrap();
 
-        assert_eq!(repo.name, "gitfleet");
+            assert_eq!(repo.name, "gitfleet");
+        });
     }
 
     #[test]
     fn test_invalid_remote() {
-        let result = repository_ref_from_remote("invalid");
-
-        assert!(result.is_err());
+        assert!(RemoteUrl::parse("https://").is_err());
     }
 
     #[test]
     #[serial_test::serial]
     fn test_parse_configured_enterprise_remote() {
-        let dir = tempfile::tempdir().unwrap();
-        let original_home = std::env::var("GITFLEET_HOME").ok();
+        with_profiles(&[("enterprise", "github", "github.example.com")], || {
+            let result =
+                repository_ref_from_remote("https://github.example.com/enterprise/project.git")
+                    .unwrap();
 
-        // SAFETY: This test serializes process-environment mutation with `serial_test`.
-        unsafe { std::env::set_var("GITFLEET_HOME", dir.path().to_string_lossy().to_string()) };
+            assert_eq!(result.provider, ProviderId::GitHub);
+            assert_eq!(result.host, "github.example.com");
+            assert_eq!(result.full_name(), "enterprise/project");
+        });
+    }
 
-        crate::config::add_profile(
-            "enterprise",
-            crate::types::Profile {
-                token: Some("token".to_string()),
-                host: Some("github.example.com".to_string()),
-                provider: Some("github".to_string()),
-                extra: Default::default(),
-            },
-        )
-        .unwrap();
+    #[test]
+    #[serial_test::serial]
+    fn a_server_under_a_path_keeps_that_path_out_of_the_name() {
+        let profiles = [("home", "forgejo", "http://git.example.com:3000/git")];
 
-        let result =
-            repository_ref_from_remote("https://github.example.com/enterprise/project.git")
-                .unwrap();
+        with_profiles(&profiles, || {
+            for remote in [
+                "http://git.example.com:3000/git/org/repo.git",
+                "git@git.example.com:org/repo.git",
+                "ssh://git@git.example.com:2222/org/repo.git",
+            ] {
+                let found = repository_ref_from_remote(remote).unwrap();
 
-        assert_eq!(result.provider, ProviderId::GitHub);
-        assert_eq!(result.host, "github.example.com");
-        assert_eq!(result.full_name(), "enterprise/project");
+                assert_eq!(found.provider, ProviderId::Forgejo, "{remote}");
+                assert_eq!(found.host, "http://git.example.com:3000/git", "{remote}");
+                assert_eq!(found.full_name(), "org/repo", "{remote}");
+            }
+        });
+    }
 
-        if let Some(home) = original_home {
-            // SAFETY: This test serializes process-environment mutation with `serial_test`.
-            unsafe { std::env::set_var("GITFLEET_HOME", home) };
-        } else {
-            // SAFETY: This test serializes process-environment mutation with `serial_test`.
-            unsafe { std::env::remove_var("GITFLEET_HOME") };
-        }
+    #[test]
+    #[serial_test::serial]
+    fn the_public_servers_are_known_without_a_profile() {
+        with_profiles(&[], || {
+            let provider = |remote| repository_ref_from_remote(remote).unwrap().provider;
+
+            assert_eq!(
+                provider("https://codeberg.org/org/repo.git"),
+                ProviderId::Forgejo
+            );
+            assert_eq!(provider("git@gitea.com:org/repo.git"), ProviderId::Gitea);
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn an_unknown_server_is_not_guessed_from_its_name() {
+        with_profiles(&[("home", "gitea", "git.example.com:8443")], || {
+            for remote in [
+                "https://gitea.example.com/org/repo.git",
+                "https://codeberg.org.example.com/org/repo.git",
+                "https://git.example.com/org/repo.git",
+            ] {
+                let error = repository_ref_from_remote(remote).unwrap_err().to_string();
+
+                assert!(
+                    error.starts_with("Unsupported git provider host:"),
+                    "{error}"
+                );
+                assert!(error.contains("gitfleet auth login --provider"), "{error}");
+            }
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn two_servers_on_one_hostname_are_told_apart_or_asked_for() {
+        let profiles = [
+            ("away", "github", "github.com"),
+            ("old", "gitea", "git.example.com"),
+            ("new", "forgejo", "git.example.com:8443"),
+        ];
+
+        with_profiles(&profiles, || {
+            let by_port =
+                repository_ref_from_remote("https://git.example.com:8443/org/repo").unwrap();
+
+            assert_eq!(by_port.provider, ProviderId::Forgejo);
+
+            let ssh = "git@git.example.com:org/repo.git";
+            let error = repository_ref_from_remote(ssh).unwrap_err().to_string();
+
+            assert!(error.contains("new, old"), "{error}");
+
+            crate::config::set_active_profile("old").unwrap();
+
+            let selected = repository_ref_from_remote(ssh).unwrap();
+
+            assert_eq!(selected.provider, ProviderId::Gitea);
+        });
+    }
+
+    #[test]
+    fn a_broken_remote_does_not_repeat_its_password() {
+        let error = RemoteUrl::parse("https://user:secret@:port/org/repo").unwrap_err();
+
+        assert!(!error.to_string().contains("secret"));
     }
 }

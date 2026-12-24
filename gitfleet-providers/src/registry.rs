@@ -3,6 +3,8 @@ use std::sync::Arc;
 use gitfleet_core::errors::UnsupportedCapabilityError;
 use gitfleet_core::provider::{GitProvider, ProviderCapability, ProviderContext, ProviderId};
 
+use crate::gitea::{Flavor, GiteaProvider};
+
 pub struct ProviderRegistry {
     providers: Providers,
 }
@@ -13,6 +15,8 @@ fn default_provider(id: ProviderId) -> Arc<dyn GitProvider> {
     match id {
         ProviderId::GitHub => Arc::new(crate::github::GitHubProvider::new()),
         ProviderId::GitLab => Arc::new(crate::gitlab::GitLabProvider::new()),
+        ProviderId::Forgejo => Arc::new(GiteaProvider::new(Flavor::Forgejo)),
+        ProviderId::Gitea => Arc::new(GiteaProvider::new(Flavor::Gitea)),
     }
 }
 
@@ -40,6 +44,8 @@ impl ProviderRegistry {
         let provider: Arc<dyn GitProvider> = match provider_id {
             ProviderId::GitHub => Arc::new(crate::github::GitHubProvider::with_host(host)),
             ProviderId::GitLab => Arc::new(crate::gitlab::GitLabProvider::with_host(host)),
+            ProviderId::Forgejo => Arc::new(GiteaProvider::with_host(Flavor::Forgejo, host)),
+            ProviderId::Gitea => Arc::new(GiteaProvider::with_host(Flavor::Gitea, host)),
         };
 
         let mut providers = default_providers();
@@ -52,6 +58,8 @@ impl ProviderRegistry {
         let provider: Arc<dyn GitProvider> = match context.provider {
             ProviderId::GitHub => Arc::new(crate::github::GitHubProvider::with_context(context)),
             ProviderId::GitLab => Arc::new(crate::gitlab::GitLabProvider::with_context(context)),
+            ProviderId::Forgejo => Arc::new(GiteaProvider::with_context(Flavor::Forgejo, context)),
+            ProviderId::Gitea => Arc::new(GiteaProvider::with_context(Flavor::Gitea, context)),
         };
 
         let mut providers = default_providers();
