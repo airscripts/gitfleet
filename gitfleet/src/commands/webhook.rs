@@ -69,14 +69,18 @@ pub async fn run(cmd: WebhookCommand, app: &App) -> Result<(), GitfleetError> {
         } => {
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
-            let secret = if secret_stdin {
-                Some(gitfleet_core::prompt::hidden_value(
-                    None,
-                    "Secret of the webhook?",
+            let secret = if secret_stdin || secret.is_some() {
+                let question = "Secret of the webhook?";
+                let secret = gitfleet_core::prompt::hidden_value(
+                    secret,
+                    secret_stdin,
+                    question,
                     app.renderer().mode(),
-                )?)
+                )?;
+
+                Some(gitfleet_core::prompt::require_value(secret, question)?)
             } else {
-                secret
+                None
             };
 
             let mut config = serde_json::json!({

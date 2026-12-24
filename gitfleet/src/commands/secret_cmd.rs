@@ -17,9 +17,15 @@ pub enum SecretCmdCommand {
     Set {
         name: String,
         #[arg(
-            help = "Value of the secret. Other users of this machine can see arguments, so leave it out to type it or to pipe it in."
+            help = "Value of the secret. Other users of this machine can see arguments, so leave it out to type it, or use --stdin."
         )]
         value: Option<String>,
+        #[arg(
+            long,
+            conflicts_with = "value",
+            help = "Read the value from standard input."
+        )]
+        stdin: bool,
         #[arg(long)]
         repo: Option<String>,
     },
@@ -51,7 +57,12 @@ pub async fn run(cmd: SecretCmdCommand, app: &App) -> Result<(), GitfleetError> 
             service::secrets::list(p, app.renderer(), owner, name).await
         }
 
-        SecretCmdCommand::Set { name, value, repo } => {
+        SecretCmdCommand::Set {
+            name,
+            value,
+            stdin,
+            repo,
+        } => {
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             let (owner, repo_name) = crate::repo_util::split_repo(&repo_str)?;
@@ -62,11 +73,14 @@ pub async fn run(cmd: SecretCmdCommand, app: &App) -> Result<(), GitfleetError> 
                 ))
             })?;
 
+            let question = format!("Value of secret '{name}'?");
             let value = gitfleet_core::prompt::hidden_value(
                 value,
-                &format!("Value of secret '{name}'?"),
+                stdin,
+                &question,
                 app.renderer().mode(),
             )?;
+            let value = gitfleet_core::prompt::require_value(value, &question)?;
 
             ops.store_repo_secret(owner, repo_name, &name, &value)
                 .await?;
@@ -187,6 +201,7 @@ mod tests {
             SecretCmdCommand::Set {
                 name: "TOKEN".into(),
                 value: Some("secret-value".into()),
+                stdin: false,
                 repo: Some("org/repo".into()),
             },
             &app,
@@ -204,6 +219,7 @@ mod tests {
             SecretCmdCommand::Set {
                 name: "TOKEN".into(),
                 value: Some("secret-value".into()),
+                stdin: false,
                 repo: Some("org/repo".into()),
             },
             &app,
