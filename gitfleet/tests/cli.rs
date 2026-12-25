@@ -2122,6 +2122,13 @@ fn a_workspace_spans_all_providers_with_one_profile_for_each_server() {
     );
 }
 
+const GIT_VARIABLES: [&str; 4] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+];
+
 fn make_clone(folder: &std::path::Path, remote: &str) {
     for args in [
         vec!["init", "--quiet"],
@@ -2132,12 +2139,7 @@ fn make_clone(folder: &std::path::Path, remote: &str) {
         git.current_dir(folder).args(args);
 
         // Git tells a hook where this repository is, and this one must not be touched.
-        for variable in [
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_INDEX_FILE",
-            "GIT_COMMON_DIR",
-        ] {
+        for variable in GIT_VARIABLES {
             git.env_remove(variable);
         }
 
@@ -2155,6 +2157,10 @@ fn in_clone(home: &std::path::Path, clone: &std::path::Path, args: &[&str]) -> C
         .env("GITFLEET_FORGEJO_TOKEN", "secret")
         .env_remove("GITFLEET_PROFILE")
         .args(args);
+
+    for variable in GIT_VARIABLES {
+        command.env_remove(variable);
+    }
 
     command
 }
@@ -2627,4 +2633,57 @@ fn a_documented_copy_of_a_label_template_keeps_its_renames() {
         .success()
         .stdout(predicate::str::contains("\"rename\""))
         .stdout(predicate::str::contains("\"delete\"").not());
+}
+
+#[test]
+fn a_note_of_the_server_cannot_control_the_terminal() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(MockServer::start());
+
+    let branch = serde_json::json!({ "name": "main", "effective_branch_protection_name": "" });
+    let rule = serde_json::json!({ "rule_name": "main", "note": "read \u{1b}[2J\u{7}this" });
+
+    runtime.block_on(async {
+        Mock::given(method("GET"))
+            .and(path("/api/v1/repos/org/repo/branches/main"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(branch))
+            .mount(&server)
+            .await;
+
+        Mock::given(method("POST"))
+            .and(path("/api/v1/repos/org/repo/branch_protections"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(rule))
+            .expect(1)
+            .mount(&server)
+            .await;
+    });
+
+    let home = tempfile::tempdir().unwrap();
+    let clone = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+    make_clone(clone.path(), &format!("{}/org/repo.git", server.uri()));
+
+    let credentials = format!(
+        "active_profile = \"f\"\n\n[profiles.f]\nprovider = \"forgejo\"\nhost = \"{}\"\ntoken = \"secret-f\"\n",
+        server.uri()
+    );
+
+    std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
+
+    in_clone(
+        home.path(),
+        clone.path(),
+        &["policy", "branch-protection", "set", "main"],
+    )
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("read "))
+    .stdout(predicate::str::contains("this"))
+    .stdout(predicate::str::contains("\u{1b}[2J").not())
+    .stdout(predicate::str::contains("\u{7}").not());
 }

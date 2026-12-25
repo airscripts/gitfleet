@@ -7,6 +7,11 @@
 # the end, apart from the images.
 set -euo pipefail
 
+# Git tells a hook, and a command of a rebase, where its repository is. The Git commands below
+# would change that one instead of the clones that they are meant for.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
     echo "usage: $0 <gitfleet> [forgejo|gitea]" >&2
     exit 2
@@ -24,11 +29,15 @@ gitea_port="${GITEA_PORT:-23118}"
 
 work="$(mktemp -d)"
 failures=0
-created=()
+containers=()
+volumes=()
 
 clean_up() {
-    for name in "${created[@]}"; do
+    for name in "${containers[@]}"; do
         docker rm --force --volumes "$name" > /dev/null 2>&1 || true
+    done
+
+    for name in "${volumes[@]}"; do
         docker volume rm "$name" > /dev/null 2>&1 || true
     done
 
@@ -94,12 +103,18 @@ start_server() {
         exit 1
     fi
 
+    if docker volume inspect "$name" > /dev/null 2>&1; then
+        echo "A volume called $name exists already. Remove it first." >&2
+        exit 1
+    fi
+
     prefix="$(tr '[:lower:]' '[:upper:]' <<< "$flavor")"
-    created+=("$name")
 
+    # The end removes only what is noted here, so each is noted once this run has made it.
     docker volume create "$name" > /dev/null
+    volumes+=("$name")
 
-    docker run --detach --name "$name" \
+    docker create --name "$name" \
         --publish "127.0.0.1:$port:3000" \
         --volume "$name:/var/lib/gitea" \
         --memory 1g \
@@ -111,6 +126,9 @@ start_server() {
         --env "${prefix}__server__DISABLE_SSH=true" \
         --env "${prefix}__log__LEVEL=Warn" \
         "$image" > /dev/null
+    containers+=("$name")
+
+    docker start "$name" > /dev/null
 
     for _ in $(seq 60); do
         if curl --fail --silent --output /dev/null "http://127.0.0.1:$port$path/api/healthz"; then
@@ -217,9 +235,9 @@ check_foundation() {
         cd "$clone" || exit "$((failures + 1))"
 
         check "the folder finds its server" 'length > 0' label create here --color ffffff
-        git remote set-url origin https://unknown.example.com/gf/one.git
+        git -C "$clone" remote set-url origin https://unknown.example.com/gf/one.git
         refuse "an unknown server is explained" "gitfleet auth login --provider" label list
-        git remote set-url origin https://codeberg.org/gf/one.git
+        git -C "$clone" remote set-url origin https://codeberg.org/gf/one.git
         refuse "the server of another profile is refused" "gitfleet auth detect" label list
 
         exit "$failures"
