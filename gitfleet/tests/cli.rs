@@ -2363,6 +2363,278 @@ fn secret_values_come_from_standard_input_and_stay_out_of_the_output() {
     }
 }
 
+/// A home with a profile for a Forgejo server that accepts a secret and a webhook, and a clone.
+fn home_on_forgejo(
+    runtime: &tokio::runtime::Runtime,
+) -> (wiremock::MockServer, tempfile::TempDir, tempfile::TempDir) {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = runtime.block_on(MockServer::start());
+    let hook = serde_json::json!({ "id": 1, "type": "forgejo", "events": ["push"] });
+
+    for (verb, endpoint) in [("PUT", "actions/secrets/KEY"), ("POST", "hooks")] {
+        runtime.block_on(
+            Mock::given(method(verb))
+                .and(path(format!("/api/v1/repos/org/repo/{endpoint}")))
+                .respond_with(ResponseTemplate::new(201).set_body_json(hook.clone()))
+                .mount(&server),
+        );
+    }
+
+    let home = tempfile::tempdir().unwrap();
+    let clone = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+    make_clone(clone.path(), &format!("{}/org/repo.git", server.uri()));
+
+    let credentials = format!(
+        "active_profile = \"f\"\n\n[profiles.f]\nprovider = \"forgejo\"\nhost = \"{}\"\ntoken = \"secret-f\"\n",
+        server.uri()
+    );
+
+    std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
+
+    (server, home, clone)
+}
+
+const WEBHOOK: [&str; 6] = [
+    "webhook",
+    "create",
+    "--url",
+    "https://example.com",
+    "--events",
+    "push",
+];
+
+#[test]
+fn secrets_as_arguments_work_and_warn_once() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (_server, home, clone) = home_on_forgejo(&runtime);
+
+    let webhook = [&WEBHOOK[..], &["--secret", "hunter2"]].concat();
+
+    let commands: [(&[&str], &str); 3] = [
+        (&["secret", "set", "KEY", "hunter2"], "--stdin"),
+        (&webhook, "--secret-stdin"),
+        (&["config", "set", "token", "hunter2"], "--stdin"),
+    ];
+
+    for (command, replacement) in commands {
+        for flags in [&[][..], &["--json"], &["--debug"], &["--dry-run", "--json"]] {
+            let output = in_clone(home.path(), clone.path(), command)
+                .args(flags)
+                .assert()
+                .success()
+                .get_output()
+                .clone();
+
+            let stdout = String::from_utf8(output.stdout).unwrap();
+            let stderr = String::from_utf8(output.stderr).unwrap();
+
+            assert_eq!(stderr.matches("deprecated").count(), 1, "{stderr}");
+            assert!(stderr.contains("0.5.0"), "{stderr}");
+            assert!(stderr.contains(replacement), "{stderr}");
+            assert!(!stdout.contains("deprecated"), "{stdout}");
+            assert!(!format!("{stdout}{stderr}").contains("hunter2"));
+
+            if flags == ["--dry-run", "--json"] {
+                serde_json::from_str::<serde_json::Value>(&stdout).unwrap();
+                serde_json::from_str::<serde_json::Value>(&stderr).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn only_secrets_as_arguments_are_deprecated() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (_server, home, clone) = home_on_forgejo(&runtime);
+
+    let webhook = [&WEBHOOK[..], &["--secret-stdin"]].concat();
+
+    let commands: [&[&str]; 6] = [
+        &["secret", "set", "KEY", "--stdin"],
+        &webhook,
+        &WEBHOOK,
+        &["config", "set", "default_org", "acme"],
+        &["config", "set", "pin", "--stdin"],
+        &["config", "set", "token", "--stdin"],
+    ];
+
+    for command in commands {
+        in_clone(home.path(), clone.path(), command)
+            .write_stdin("hunter2\n")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("hunter2").not())
+            .stderr(predicate::str::contains("deprecated").not())
+            .stderr(predicate::str::contains("hunter2").not());
+    }
+
+    let credentials =
+        std::fs::read_to_string(home.path().join(".config/gitfleet/credentials.toml")).unwrap();
+
+    assert!(credentials.contains("token = \"hunter2\""), "{credentials}");
+    assert!(credentials.contains("pin = \"hunter2\""), "{credentials}");
+}
+
+#[test]
+fn a_missing_config_value_says_how_to_pass_it() {
+    let home = tempfile::tempdir().unwrap();
+
+    let commands = [
+        (vec!["config", "set", "token"], "--stdin"),
+        (vec!["config", "set", "host"], "as an argument"),
+        (vec!["config", "set", "host", "--stdin"], "as an argument"),
+    ];
+
+    for (command, advice) in commands {
+        in_clone(home.path(), home.path(), &command)
+            .write_stdin("value\n")
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(advice));
+    }
+}
+
+#[test]
+fn config_never_shows_the_value_of_a_secret_key() {
+    let home = tempfile::tempdir().unwrap();
+
+    for key in ["github_token", "api-key", "apikey", "passphrase"] {
+        let commands = [
+            (vec!["config", "set", key, "hunter2"], true),
+            (vec!["config", "set", key, "hunter2", "--dry-run"], true),
+            (vec!["config", "get", key], false),
+            (vec!["config", "get", key, "--json"], false),
+        ];
+
+        for (command, warns) in commands {
+            let output = in_clone(home.path(), home.path(), &command)
+                .assert()
+                .success()
+                .get_output()
+                .clone();
+
+            let stdout = String::from_utf8(output.stdout).unwrap();
+            let stderr = String::from_utf8(output.stderr).unwrap();
+
+            assert!(
+                !format!("{stdout}{stderr}").contains("hunter2"),
+                "{command:?}"
+            );
+            assert_eq!(stderr.contains("deprecated"), warns, "{command:?}");
+        }
+    }
+}
+
+#[test]
+fn a_broken_credentials_file_does_not_show_its_secrets() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+
+    let broken = [
+        "[profiles.f]\ntoken = \"hunter2\n",
+        "[profiles]\nf = \"hunter2\"\n",
+    ];
+
+    for content in broken {
+        std::fs::write(folder.join("credentials.toml"), content).unwrap();
+
+        in_clone(home.path(), home.path(), &["config", "set", "pin", "1"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("line 2"))
+            .stderr(predicate::str::contains("hunter2").not());
+    }
+}
+
+/// Runs the filter that the documentation of `label` gives, or returns nothing without `jq`.
+fn documented_label_template(labels: &serde_json::Value) -> Option<String> {
+    use std::io::Write;
+
+    let page = include_str!("../../gitfleet-docs/commands/label.md");
+
+    let filter: Vec<&str> = page
+        .lines()
+        .skip_while(|line| !line.starts_with("cat > to-template.jq"))
+        .skip(1)
+        .take_while(|line| *line != "EOF")
+        .collect();
+
+    let mut jq = std::process::Command::new("jq")
+        .args(["-r", &filter.join("\n")])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .ok()?;
+
+    let mut input = jq.stdin.take().unwrap();
+
+    input.write_all(labels.to_string().as_bytes()).unwrap();
+    drop(input);
+
+    let output = jq.wait_with_output().unwrap();
+
+    assert!(output.status.success());
+
+    Some(String::from_utf8(output.stdout).unwrap())
+}
+
+#[test]
+fn a_documented_copy_of_a_label_template_keeps_its_renames() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (server, home, clone) = home_on_forgejo(&runtime);
+
+    runtime.block_on(
+        Mock::given(method("GET"))
+            .and(path("/api/v1/repos/org/repo/labels"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+                { "id": 1, "name": "enhancement", "color": "ffffff", "description": "" }
+            ])))
+            .mount(&server),
+    );
+
+    let shown = in_clone(
+        home.path(),
+        clone.path(),
+        &["label", "template", "show", "gitfleet", "--json"],
+    )
+    .assert()
+    .success()
+    .get_output()
+    .stdout
+    .clone();
+
+    let mut template: serde_json::Value = serde_json::from_slice(&shown).unwrap();
+
+    // The label list of a server can leave the description out.
+    template["labels"][0]["description"] = serde_json::Value::Null;
+
+    let Some(copy) = documented_label_template(&template["labels"]) else {
+        eprintln!("Skipped, because jq is not installed.");
+        return;
+    };
+
+    std::fs::write(clone.path().join("labels.toml"), copy).unwrap();
+
+    let sync = ["label", "sync", "--file", "labels.toml", "--replace"];
+
+    in_clone(home.path(), clone.path(), &sync)
+        .args(["--dry-run", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"rename\""))
+        .stdout(predicate::str::contains("\"delete\"").not());
+}
+
 #[test]
 fn a_note_of_the_server_cannot_control_the_terminal() {
     use wiremock::matchers::{method, path};

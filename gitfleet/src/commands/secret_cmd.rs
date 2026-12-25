@@ -3,6 +3,7 @@ use gitfleet_core::errors::{GitfleetError, UnsupportedCapabilityError};
 use gitfleet_core::provider::ProviderCapability;
 
 use crate::app::App;
+use crate::deprecation;
 use crate::service;
 
 #[derive(Subcommand, Debug)]
@@ -16,9 +17,7 @@ pub enum SecretCmdCommand {
     #[command(about = "Set a secret.")]
     Set {
         name: String,
-        #[arg(
-            help = "Value of the secret. Other users of this machine can see arguments, so leave it out to type it, or use --stdin."
-        )]
+        #[arg(help = "Deprecated, goes in 0.5.0: leave the value out to type it, or use --stdin.")]
         value: Option<String>,
         #[arg(
             long,
@@ -74,12 +73,19 @@ pub async fn run(cmd: SecretCmdCommand, app: &App) -> Result<(), GitfleetError> 
             })?;
 
             let question = format!("Value of secret '{name}'?");
+
+            #[allow(deprecated)]
+            let value = value.map(|value| {
+                deprecation::secret_argument(value, &deprecation::SECRET_SET, app.renderer())
+            });
+
             let value = gitfleet_core::prompt::hidden_value(
                 value,
                 stdin,
                 &question,
                 app.renderer().mode(),
             )?;
+
             let value = gitfleet_core::prompt::require_value(value, &question)?;
 
             ops.store_repo_secret(owner, repo_name, &name, &value)

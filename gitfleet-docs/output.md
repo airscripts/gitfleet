@@ -12,8 +12,8 @@ Use `--json` for scripts and automation:
 gitfleet issue list --repo owner/repository --json
 ```
 
-Structured command output writes to stdout. Status, diagnostics, and tracing
-write to stderr.
+Structured command output writes to stdout. Status, diagnostics, tracing,
+and warnings about a [deprecated](../DEPRECATIONS.md) form write to stderr.
 
 ## Global Options
 

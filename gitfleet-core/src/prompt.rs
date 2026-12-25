@@ -108,7 +108,7 @@ pub fn hidden_value(
 
     if !from_input {
         return Err(GitfleetError::new(format!(
-            "{message} (pass it as an argument, or use --stdin to read it from standard input)"
+            "{message} (use --stdin to read it from standard input)"
         )));
     }
 

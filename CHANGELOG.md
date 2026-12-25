@@ -14,9 +14,10 @@ Semantic Versioning.
   milestones, releases, pipelines, runners, secrets, variables, webhooks, teams,
   protected branches and tags, wikis, packages, notifications, issue templates, and
   licenses.
-- `secret set` and `variable set` ask for the value at a terminal when it is left out, and
-  `--stdin` reads it from standard input. `webhook create --secret-stdin` does both for its
-  secret. That keeps secrets out of the arguments, which other users of a machine can see.
+- `secret set`, `variable set`, and `config set` ask for the value at a terminal when it is
+  left out, and `--stdin` reads it from standard input. `webhook create --secret-stdin` does
+  both for its secret. That keeps secrets out of the arguments, which other users of a machine
+  can see.
 
 ### Changed
 
@@ -44,6 +45,14 @@ Semantic Versioning.
 - A release is built only from a tag of the form `vX.Y.Z` or `vX.Y.Z-rc.N` whose commit
   is on `main` or on a release branch named `X.Y`, and a release that already has files
   is not published again.
+
+### Deprecated
+
+- Secrets as arguments, which other users of a machine can see: the value of `secret set`, the
+  option `--secret` of `webhook create`, and the value of a secret key of `config set`, such as
+  `token`. They still work, warn on standard error, and go in 0.5.0. Leave the value out to
+  type it, or use `--stdin`, or `--secret-stdin` for a webhook. `DEPRECATIONS.md` has the
+  policy and the list.
 
 ### Fixed
 
@@ -75,6 +84,10 @@ Semantic Versioning.
 
 ### Security
 
+- `config set` and `config get` hide the value of every key whose name says that it holds a
+  secret, such as `github_token`, `api-key`, and `passphrase`. They showed some of them.
+- The error for an invalid credentials file names the line instead of quoting it, because the
+  line can hold a token.
 - Control characters in text from a provider, such as a title or an error message, are
   replaced before printing, so they cannot move the cursor, rename the window, or write
   to the clipboard of a terminal.

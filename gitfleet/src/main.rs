@@ -1,6 +1,7 @@
 mod alias_expansion;
 mod app;
 mod commands;
+mod deprecation;
 mod dry_run;
 mod repo_util;
 pub mod service;
