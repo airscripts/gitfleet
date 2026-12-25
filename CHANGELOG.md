@@ -10,10 +10,15 @@ Semantic Versioning.
 - Added Forgejo and Gitea as providers, with `codeberg.org` and `gitea.com` as
   their default hosts and any other server through `--host`, including a port, a
   path, and plain HTTP when it is written out. They support repositories, labels,
-  search, code, browsing, identity, and raw API requests.
+  search, code, browsing, identity, raw API requests, changes, reviews, issues,
+  milestones, and releases.
 
 ### Changed
 
+- `workspace archive` also archives repositories on the servers of other profiles,
+  when exactly one profile fits a server, instead of skipping them. The question
+  before it names the servers and the number of repositories, each result names its
+  profile, and `GITFLEET_PROFILE` limits it to one profile.
 - `gitfleet config set provider` chooses the provider of a profile without a token
   or a host, so that a token variable is enough for GitLab, Forgejo, and Gitea.
 - The provider of the current folder is looked up in the profiles before the public

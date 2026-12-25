@@ -35,7 +35,7 @@ deleting a project.
 
 ## Provider Support
 
-GitHub and GitLab both expose milestone support. Project support is available
+All providers expose milestone support. Project support is available
 where the active provider exposes a compatible project API.
 
 ## Safety Notes

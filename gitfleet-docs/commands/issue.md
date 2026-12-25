@@ -27,7 +27,7 @@ state and limit options when building triage views.
 
 ## Provider Support
 
-GitHub and GitLab both support issue operations.
+All providers support issue operations.
 
 ## Safety Notes
 

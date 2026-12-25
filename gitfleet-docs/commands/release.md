@@ -29,7 +29,7 @@ assets while leaving the Git tag behavior provider-dependent.
 
 ## Provider Support
 
-GitHub and GitLab both support release operations.
+All providers support release operations.
 
 ## Safety Notes
 

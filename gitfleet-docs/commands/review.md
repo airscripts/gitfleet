@@ -31,7 +31,8 @@ provider.
 
 ## Provider Support
 
-GitHub and GitLab both support review operations.
+All providers support review operations. Forgejo and Gitea reactions have no ID, so
+they cannot be deleted.
 
 ## Safety Notes
 

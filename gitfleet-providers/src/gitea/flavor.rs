@@ -17,6 +17,28 @@ impl Flavor {
         }
     }
 
+    /// The name of the merge method in a merge request.
+    pub const fn merge_field(self) -> &'static str {
+        match self {
+            Flavor::Forgejo => "Do",
+            Flavor::Gitea => "do",
+        }
+    }
+
+    pub const fn base_filter(self) -> &'static str {
+        match self {
+            Flavor::Forgejo => "base",
+            Flavor::Gitea => "base_branch",
+        }
+    }
+
+    pub fn head_filter(self) -> Result<&'static str, GitfleetError> {
+        match self {
+            Flavor::Forgejo => Ok("head"),
+            Flavor::Gitea => Err(self.unsupported("a list of changes by their source branch")),
+        }
+    }
+
     /// Gitea has it from version 29 on, Forgejo has none.
     pub fn require_code_search(self) -> Result<(), GitfleetError> {
         match self {

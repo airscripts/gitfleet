@@ -2009,6 +2009,126 @@ fn snapshot_help_config() {
     insta::assert_snapshot!("help_config", output);
 }
 
+fn workspace_archive(home: &std::path::Path, profile: Option<&str>) -> serde_json::Value {
+    let mut command = Command::cargo_bin("gitfleet").unwrap();
+
+    command
+        .env("GITFLEET_HOME", home)
+        .env("GITFLEET_CREDENTIAL_STORE", "file")
+        .env_remove("GITFLEET_PROFILE")
+        .args(["workspace", "archive", "fleet", "--dry-run", "--json"]);
+
+    if let Some(profile) = profile {
+        command.env("GITFLEET_PROFILE", profile);
+    }
+
+    let output = command.output().unwrap();
+
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn statuses(report: &serde_json::Value) -> Vec<&str> {
+    report["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|result| result["status"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn a_workspace_spans_all_providers_with_one_profile_for_each_server() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+
+    let servers = [
+        ("github", "github.com"),
+        ("gitlab", "gitlab.com"),
+        ("forgejo", "codeberg.org"),
+        ("gitea", "http://127.0.0.1:3000/git"),
+        ("gitea", "git.example.com"),
+    ];
+
+    let mut credentials = "active_profile = \"p0\"\n".to_string();
+
+    // The last server has two profiles, and nothing says which of them is meant.
+    for (index, (provider, host)) in servers.iter().chain(servers.last()).enumerate() {
+        credentials.push_str(&format!(
+            "[profiles.p{index}]\nprovider = \"{provider}\"\nhost = \"{host}\"\ntoken = \"secret\"\n"
+        ));
+    }
+
+    std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
+
+    let mut define = Command::cargo_bin("gitfleet").unwrap();
+
+    define
+        .env("GITFLEET_HOME", home.path())
+        .env("GITFLEET_CREDENTIAL_STORE", "file")
+        .env_remove("GITFLEET_PROFILE")
+        .args(["workspace", "define", "--name", "fleet"]);
+
+    for (provider, host) in servers {
+        define.args(["--repos", &format!("{provider}@{host}:org/repo")]);
+    }
+
+    define.assert().success();
+
+    let report = workspace_archive(home.path(), None);
+
+    assert_eq!(
+        statuses(&report),
+        [
+            "would_archive",
+            "would_archive",
+            "would_archive",
+            "would_archive",
+            "skipped"
+        ]
+    );
+    assert_eq!(report["results"][3]["host"], "http://127.0.0.1:3000/git");
+
+    let profiles: Vec<_> = report["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|result| result["profile"].clone())
+        .collect();
+
+    assert_eq!(
+        serde_json::json!(profiles),
+        serde_json::json!(["p0", "p1", "p2", "p3", null])
+    );
+
+    Command::cargo_bin("gitfleet")
+        .unwrap()
+        .env("GITFLEET_HOME", home.path())
+        .env("GITFLEET_CREDENTIAL_STORE", "file")
+        .env_remove("GITFLEET_PROFILE")
+        .args(["workspace", "archive", "fleet", "--json"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "Archive 4 repositories in workspace 'fleet' on github.com, gitlab.com, codeberg.org",
+        ));
+
+    let report = workspace_archive(home.path(), Some("p2"));
+
+    assert_eq!(
+        statuses(&report),
+        ["skipped", "skipped", "would_archive", "skipped", "skipped"]
+    );
+}
+
+const GIT_VARIABLES: [&str; 4] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+];
+
 fn make_clone(folder: &std::path::Path, remote: &str) {
     for args in [
         vec!["init", "--quiet"],
@@ -2019,12 +2139,7 @@ fn make_clone(folder: &std::path::Path, remote: &str) {
         git.current_dir(folder).args(args);
 
         // Git tells a hook where this repository is, and this one must not be touched.
-        for variable in [
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_INDEX_FILE",
-            "GIT_COMMON_DIR",
-        ] {
+        for variable in GIT_VARIABLES {
             git.env_remove(variable);
         }
 
@@ -2042,6 +2157,10 @@ fn in_clone(home: &std::path::Path, clone: &std::path::Path, args: &[&str]) -> C
         .env("GITFLEET_FORGEJO_TOKEN", "secret")
         .env_remove("GITFLEET_PROFILE")
         .args(args);
+
+    for variable in GIT_VARIABLES {
+        command.env_remove(variable);
+    }
 
     command
 }

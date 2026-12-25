@@ -5,7 +5,7 @@ use reqwest::{Method, StatusCode};
 use crate::gitea::client::ProviderClient;
 
 impl ProviderClient {
-    /// Many changes answer without content, not only deletions.
+    /// Many changes answer without content, not only deletions, and some of them with status 200.
     async fn raw(
         &self,
         method: Method,
@@ -13,15 +13,18 @@ impl ProviderClient {
         body: Option<serde_json::Value>,
     ) -> Result<serde_json::Value, GitfleetError> {
         let is_deletion = method == Method::DELETE;
+        let is_read = method == Method::GET;
         let response = self.request(method, endpoint, body).await?;
 
-        if response.status() == StatusCode::NO_CONTENT {
-            let status = if is_deletion { "deleted" } else { "done" };
-
-            return Ok(serde_json::json!({ "status": status }));
+        if is_deletion && response.status() == StatusCode::NO_CONTENT {
+            return Ok(serde_json::json!({ "status": "deleted" }));
         }
 
-        crate::parse_json(response).await
+        if is_read {
+            return crate::parse_json(response).await;
+        }
+
+        crate::parse_json_or_done(response).await
     }
 }
 

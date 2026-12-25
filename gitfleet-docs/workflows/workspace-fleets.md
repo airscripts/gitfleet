@@ -4,7 +4,7 @@ Use `workspace` for bounded multi-repository execution.
 
 Workspaces are for repeated operations across a named set of repositories. They
 make the target list explicit, preserve result ordering, and let Gitfleet report
-skipped repositories when a target does not match the active profile.
+skipped repositories when no profile fits a target.
 
 ```bash
 gitfleet workspace define \
@@ -30,8 +30,10 @@ gitea@git.example.com:8443:owner/repository
 For Forgejo and Gitea, the host is written as in the profile, with the port and the
 path of the server.
 
-Repositories that do not match the active profile provider and host are reported
-as skipped.
+Repositories on the server of the active profile are archived through that profile.
+Others are archived through the profile for their server when there is exactly one
+and it has a token. The rest are reported as skipped. With `GITFLEET_PROFILE`, only
+the named profile is used.
 
 Use `--dry-run` before any fleet mutation. A workspace command can affect many
 repositories, so review the target list, skipped list, and planned action before
