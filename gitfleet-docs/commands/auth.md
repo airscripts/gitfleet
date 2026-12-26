@@ -51,6 +51,9 @@ GitLab, Forgejo, and Gitea profiles.
 `auth logout` removes stored credentials and prompts unless `--yes` is supplied
 for automation.
 
+`logout`, `switch`, `detect`, and `setup-git` have a preview with `--dry-run`. `login`
+has none and stops with exit code `3`.
+
 ## JSON/Automation Notes
 
 Use `GITFLEET_GITHUB_TOKEN`, `GITFLEET_GITLAB_TOKEN`, `GITFLEET_FORGEJO_TOKEN`,

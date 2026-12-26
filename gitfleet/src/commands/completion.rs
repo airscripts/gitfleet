@@ -55,10 +55,12 @@ pub async fn run(cmd: CompletionCommand, app: &App) -> Result<(), GitfleetError>
             man.render(&mut output)
                 .map_err(|e| GitfleetError::new(format!("Failed to generate man page: {e}")))?;
 
+            let path = std::path::Path::new(&dir).join("gitfleet.1");
+            gitfleet_core::dry_run::guard(|| format!("write {}", path.display()))?;
+
             std::fs::create_dir_all(&dir)
                 .map_err(|e| GitfleetError::new(format!("Failed to create directory: {e}")))?;
 
-            let path = std::path::Path::new(&dir).join("gitfleet.1");
             std::fs::write(&path, &output)
                 .map_err(|e| GitfleetError::new(format!("Failed to write man page: {e}")))?;
 

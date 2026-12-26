@@ -33,6 +33,12 @@ fn with_credentials_lock<T, F>(exclusive: bool, operation: F) -> Result<T, Confi
 where
     F: FnOnce() -> Result<T, ConfigError>,
 {
+    // Even the folder and the lock would be new files. Files are replaced whole, so reading works
+    // without a lock.
+    if crate::dry_run::is_on() {
+        return operation();
+    }
+
     let folder = gitfleet_folder()?;
     std::fs::create_dir_all(&folder)
         .map_err(|e| ConfigError::new(format!("Failed to create config directory: {e}")))?;
@@ -106,6 +112,9 @@ pub fn write_credentials(creds: &CredentialsFile) -> Result<(), ConfigError> {
 }
 
 fn write_credentials_unlocked(creds: &CredentialsFile) -> Result<(), ConfigError> {
+    let path = credentials_path()?;
+    crate::dry_run::guard(|| format!("write {}", path.display()))?;
+
     // The system store is shared by every configuration folder and is left alone here: a
     // profile there may be the only copy of a token, saved before the store was changed or
     // by another configuration folder with a profile of the same name.
@@ -698,6 +707,8 @@ pub fn remove_profile(name: &str) -> Result<(), ConfigError> {
 pub fn clear_credentials() -> Result<(), ConfigError> {
     with_credentials_lock(true, || {
         let path = credentials_path()?;
+        crate::dry_run::guard(|| format!("delete {}", path.display()))?;
+
         let creds = match read_credentials_unlocked() {
             Ok(creds) => creds,
             Err(error) if path.exists() => {
@@ -926,8 +937,10 @@ pub fn set_alias(name: &str, expansion: &str, force: bool) -> Result<(), ConfigE
     })
 }
 
+/// Needs no lock, because files are replaced whole. This runs before the options are known, and a
+/// lock would leave a file behind also in a dry run.
 pub fn get_alias(name: &str) -> Option<String> {
-    let creds = read_credentials().ok()?;
+    let creds = read_credentials_unlocked().ok()?;
     creds.aliases.get(name).cloned()
 }
 

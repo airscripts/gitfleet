@@ -156,7 +156,30 @@ impl ProviderClient {
         accept: Option<&str>,
         content_type: Option<&str>,
     ) -> Result<reqwest::Response, GitfleetError> {
-        let response = crate::transport::send_with_retries("github", &method, || {
+        let response = self
+            .send(method, url, body, token, accept, content_type)
+            .await?;
+
+        if response.status().is_success() {
+            crate::transport::validate_response_size(&response)?;
+
+            return Ok(response);
+        }
+
+        Err(self.refusal(&response, token))
+    }
+
+    /// The answer can be a refusal.
+    async fn send(
+        &self,
+        method: reqwest::Method,
+        url: &str,
+        body: Option<serde_json::Value>,
+        token: Option<&str>,
+        accept: Option<&str>,
+        content_type: Option<&str>,
+    ) -> Result<reqwest::Response, GitfleetError> {
+        crate::transport::send_with_retries("github", &method, || {
             let headers = self.build_headers(token, accept, content_type)?;
             let request = self.http.request(method.clone(), url).headers(headers);
 
@@ -165,25 +188,57 @@ impl ProviderClient {
                 None => request,
             })
         })
-        .await?;
+        .await
+    }
 
-        if response.status().is_success() {
-            crate::transport::validate_response_size(&response)?;
-
-            return Ok(response);
-        }
-
+    fn refusal(&self, response: &reqwest::Response, token: Option<&str>) -> GitfleetError {
         let has_token = token.is_some()
             || gitfleet_core::config::get_provider_token_optional(
                 gitfleet_core::provider::ProviderId::GitHub,
             )
             .is_some();
 
-        Err(crate::transport::refusal(
-            &response,
-            has_token,
-            "x-ratelimit-",
-        ))
+        crate::transport::refusal(response, has_token, "x-ratelimit-")
+    }
+
+    /// Reads something that can be missing. GitHub also says "not found" for what the token may
+    /// not see, so only a refusal with the message `missing` gives `None`.
+    pub async fn read_unless(
+        &self,
+        endpoint: &str,
+        missing: &str,
+    ) -> Result<Option<serde_json::Value>, GitfleetError> {
+        crate::validate_relative_endpoint(endpoint)?;
+
+        let token = self.effective_optional_token(None);
+        let url = format!("{}{endpoint}", self.api_base_url(None));
+
+        let response = self
+            .send(
+                reqwest::Method::GET,
+                &url,
+                None,
+                token.as_deref(),
+                None,
+                None,
+            )
+            .await?;
+
+        if response.status().is_success() {
+            return crate::parse_json(response).await.map(Some);
+        }
+
+        let refusal = self.refusal(&response, token.as_deref());
+
+        if response.status().as_u16() == STATUS_NOT_FOUND {
+            let answer: serde_json::Value = crate::parse_json(response).await.unwrap_or_default();
+
+            if answer["message"] == missing {
+                return Ok(None);
+            }
+        }
+
+        Err(refusal)
     }
 
     pub async fn request_token_required(
@@ -1270,6 +1325,14 @@ impl gitfleet_core::provider::PolicyOps for ProviderClient {
         branch: &str,
         input: serde_json::Value,
     ) -> Result<serde_json::Value, gitfleet_core::errors::GitfleetError> {
+        if let Some(mut existing) =
+            crate::github::api::ProtectionApi::existing_protection(self, repo, branch).await?
+        {
+            existing["changed"] = false.into();
+
+            return Ok(existing);
+        }
+
         crate::github::api::ProtectionApi::protect_branch(self, repo, branch, input).await
     }
 

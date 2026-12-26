@@ -38,8 +38,11 @@ after `/api/v1`, for example `/version`.
 
 ## Safety Notes
 
-Mutating raw requests are powerful. Use `--dry-run` where supported and `--yes`
+Mutating raw requests are powerful. Use `--dry-run` first and `--yes`
 for destructive automation.
+
+`post`, `put`, `patch`, and `delete` have a preview with `--dry-run`, which shows the names of the
+fields in the body and the query, without their values.
 
 ## JSON/Automation Notes
 

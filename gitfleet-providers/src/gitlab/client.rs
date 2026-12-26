@@ -1613,6 +1613,14 @@ impl gitfleet_core::provider::PolicyOps for ProviderClient {
         branch: &str,
         input: serde_json::Value,
     ) -> Result<serde_json::Value, gitfleet_core::errors::GitfleetError> {
+        if let Some(mut existing) =
+            crate::gitlab::api::PolicyApi::existing_protection(self, repo, branch).await?
+        {
+            existing["changed"] = false.into();
+
+            return Ok(existing);
+        }
+
         crate::gitlab::api::PolicyApi::protect_branch(self, repo, branch, input).await
     }
 

@@ -3,6 +3,7 @@ pub mod bulk;
 pub mod command;
 pub mod config;
 pub mod constants;
+pub mod dry_run;
 pub mod errors;
 pub(crate) mod file_lock;
 pub mod git;

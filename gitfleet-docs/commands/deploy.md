@@ -34,6 +34,8 @@ GitHub and GitLab both expose deployment support.
 Creating deployments mutates provider state. Use clear environment and ref
 values.
 
+`deploy create` has a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` in deployment systems and keep status logs on stderr.

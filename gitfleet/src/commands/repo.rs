@@ -210,18 +210,14 @@ pub async fn run(cmd: RepoCommand, app: &App) -> Result<(), GitfleetError> {
 
         RepoCommand::Delete { repository, yes } => {
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": repository,
-                    }));
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would delete {repository}"), "warning");
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete {repository}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(
@@ -235,18 +231,14 @@ pub async fn run(cmd: RepoCommand, app: &App) -> Result<(), GitfleetError> {
 
         RepoCommand::Archive { repository, yes } => {
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "archive",
                         "target": repository,
-                    }));
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would archive {repository}"), "warning");
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would archive {repository}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

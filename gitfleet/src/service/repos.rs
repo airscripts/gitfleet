@@ -268,6 +268,8 @@ pub async fn clone(
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
 
     if !options.dry_run {
+        gitfleet_core::dry_run::guard(|| format!("create {}", root.display()))?;
+
         std::fs::create_dir_all(&root).map_err(|error| {
             GitfleetError::from(UnprocessableError::new(format!(
                 "Failed to create clone directory '{}': {error}",

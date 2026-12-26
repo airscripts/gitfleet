@@ -37,6 +37,8 @@ All providers expose identity key support.
 Deleting keys can break Git access or commit verification. It requires
 confirmation or `--yes`.
 
+Adding and deleting a key have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for account key audits.

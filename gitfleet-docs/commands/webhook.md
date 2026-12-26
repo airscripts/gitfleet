@@ -38,6 +38,8 @@ Gitea ignore an unknown one, so Gitfleet reports it and creates no webhook.
 Creating, testing, and deleting webhooks affect external integrations. Delete
 requires confirmation or `--yes`.
 
+Creating, testing, and deleting a webhook have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for integration inventory.

@@ -6,6 +6,8 @@ use crate::{errors::GitfleetError, errors::RateLimitError};
 pub struct Renderer {
     mode: OutputMode,
     yes: bool,
+    is_preview: bool,
+    replacements: Vec<(String, String)>,
     palette: Palette,
 }
 
@@ -14,6 +16,8 @@ impl Renderer {
         Self {
             mode,
             yes: false,
+            is_preview: false,
+            replacements: Vec::new(),
             palette: Palette::new(),
         }
     }
@@ -21,6 +25,39 @@ impl Renderer {
     pub fn with_yes(mut self, yes: bool) -> Self {
         self.yes = yes;
         self
+    }
+
+    /// For a command that would change something without `--dry-run`. Its results say that they are
+    /// of a dry run. `replacements` are texts that no output may contain, and what to show instead.
+    pub fn with_preview(mut self, replacements: Vec<(String, String)>) -> Self {
+        self.is_preview = true;
+        self.replacements = replacements;
+        self
+    }
+
+    fn safe<'a>(&self, text: &'a str) -> std::borrow::Cow<'a, str> {
+        self.replacements
+            .iter()
+            .fold(text.into(), |text, (hidden, shown)| {
+                if text.contains(hidden) {
+                    text.replace(hidden, shown).into()
+                } else {
+                    text
+                }
+            })
+    }
+
+    fn clean(&self, value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::String(text) => *text = self.safe(text).into_owned(),
+            serde_json::Value::Array(values) => {
+                values.iter_mut().for_each(|value| self.clean(value));
+            }
+            serde_json::Value::Object(fields) => {
+                fields.values_mut().for_each(|value| self.clean(value));
+            }
+            _ => {}
+        }
     }
 
     pub fn with_theme(mut self, theme: Theme) -> Self {
@@ -59,7 +96,17 @@ impl Renderer {
             return;
         }
 
-        match serde_json::to_string_pretty(result) {
+        let mut result = std::borrow::Cow::Borrowed(result);
+
+        if self.is_preview {
+            self.clean(result.to_mut());
+
+            if result.is_object() {
+                result.to_mut()["dry_run"] = true.into();
+            }
+        }
+
+        match serde_json::to_string_pretty(&result) {
             Ok(json) => println!("{json}"),
             Err(e) => eprintln!("Error serializing output: {e}"),
         }
@@ -70,7 +117,7 @@ impl Renderer {
             return;
         }
 
-        println!("{value}");
+        println!("{}", self.safe(value));
     }
 
     pub fn write_blank_line(&self) {
@@ -107,6 +154,8 @@ impl Renderer {
         if self.is_silent() {
             return;
         }
+
+        let message = &*self.safe(message);
 
         if self.is_json() {
             let mut obj = serde_json::json!({
@@ -279,7 +328,7 @@ impl Renderer {
                 "{}{} {}",
                 prefix,
                 pad_right(&rendered_label, label_width),
-                printable(value)
+                printable(&self.safe(value))
             );
         }
 
@@ -316,6 +365,8 @@ impl Renderer {
         if !self.is_human() {
             return;
         }
+
+        let content = &*self.safe(content);
 
         let p = &self.palette;
         let (icon, _label) = match style {

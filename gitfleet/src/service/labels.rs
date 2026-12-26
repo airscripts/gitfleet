@@ -244,7 +244,16 @@ pub async fn rename(
             "from": old_name,
             "name": new_name,
         });
-        render_sync(renderer, &json)?;
+
+        if renderer.is_json() {
+            renderer.write_result(&json);
+        } else {
+            renderer.render_box(
+                &format!("Would rename label '{old_name}' to '{new_name}' in {repo}"),
+                "warning",
+            );
+        }
+
         return Ok(());
     }
 

@@ -96,20 +96,14 @@ pub async fn run(cmd: SecretCmdCommand, app: &App) -> Result<(), GitfleetError> 
             let (owner, repo_name) = crate::repo_util::split_repo(&repo_str)?;
 
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": format!("{repo_str} secret {name}"),
-                    }));
-                } else {
-                    app.renderer().render_box(
-                        &format!("Would delete secret '{name}' from {repo_str}"),
-                        "warning",
-                    );
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete secret '{name}' from {repo_str}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(
