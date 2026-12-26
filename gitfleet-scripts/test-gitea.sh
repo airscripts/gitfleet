@@ -63,12 +63,15 @@ fail() {
     failures=$((failures + 1))
 }
 
+# What the next commands read from standard input.
+input=/dev/null
+
 # check <name> <jq condition> <arguments of gitfleet>
 check() {
     local name="$1" condition="$2" output
     shift 2
 
-    if ! output="$("$gitfleet" "$@" --json 2> "$work/errors" < /dev/null)"; then
+    if ! output="$("$gitfleet" "$@" --json 2> "$work/errors" < "$input")"; then
         fail "$name" "$output $(cat "$work/errors")"
     elif ! jq -e "$condition" <<< "$output" > /dev/null 2>&1; then
         fail "$name" "expected $condition in: $output"
@@ -82,9 +85,9 @@ refuse() {
     local name="$1" text="$2" output
     shift 2
 
-    if output="$("$gitfleet" "$@" --json 2>&1 < /dev/null)"; then
+    if output="$("$gitfleet" "$@" --json 2>&1 < "$input")"; then
         fail "$name" "it worked: $output"
-    elif ! grep -qF "$text" <<< "$output"; then
+    elif ! grep -qF -- "$text" <<< "$output"; then
         fail "$name" "expected '$text' in: $output"
     else
         pass "$name"
@@ -356,6 +359,380 @@ check_collaboration() {
     use_token "$flavor" "$host" fleet write:repository,read:user
 }
 
+# as_ann <flavor> <host> <method> <path> <body>: a request of a second person.
+as_ann() {
+    curl --fail --silent --show-error --output /dev/null --request "$3" \
+        --header "Authorization: token $(< "$work/$1-ann")" \
+        --header "Content-Type: application/json" --data "$5" "$2/api/v1$4"
+}
+
+add_runner() {
+    local flavor="$1" host="$2" token
+
+    if [ "$flavor" = forgejo ]; then
+        "$gitfleet" api post --endpoint /repos/gf/rest/actions/runners --yes --json \
+            --body '{"name":"box"}' > /dev/null
+        return
+    fi
+
+    token="$("$gitfleet" api post --yes --json --body '{}' \
+        --endpoint /repos/gf/rest/actions/runners/registration-token | jq -r .token)"
+
+    curl --fail --silent --show-error --output /dev/null \
+        --header "Content-Type: application/json" \
+        --data "{\"name\":\"box\",\"token\":\"$token\",\"labels\":[\"x\"],\"version\":\"v1\"}" \
+        "$host/api/actions/runner.v1.RunnerService/Register"
+}
+
+check_pipelines() {
+    local flavor="$1" workflow
+
+    workflow="$(printf 'name: Build\non: [push, workflow_dispatch]\njobs:\n  t:\n    runs-on: x\n    steps:\n      - run: echo hi\n' | base64 | tr -d '\n')"
+    "$gitfleet" api post --endpoint /repos/gf/rest/contents/.gitea/workflows/ci.yml --yes --json \
+        --body "{\"content\":\"$workflow\",\"message\":\"ci\"}" > /dev/null
+
+    # The server creates the run in the background.
+    for _ in $(seq 30); do
+        if "$gitfleet" pipeline list-runs --repo gf/rest --json | jq -e '.total_count == 1' \
+            > /dev/null; then
+            break
+        fi
+
+        sleep 1
+    done
+
+    check "a push starts a run" \
+        '.workflow_runs[0] | .name == "ci" and .status == "queued" and .head_branch == "main"' \
+        pipeline list-runs --repo gf/rest
+    check "a workflow is started" '.' pipeline trigger ci.yml --ref main --repo gf/rest
+    refuse "a workflow has to be named" "Name the workflow" \
+        pipeline trigger --ref main --repo gf/rest
+    refuse "an unknown workflow is not found" "not found" \
+        pipeline trigger other.yml --ref main --repo gf/rest
+
+    for _ in $(seq 13); do
+        "$gitfleet" pipeline trigger ci.yml --ref main --repo gf/rest --json > /dev/null
+    done
+
+    check "runs have pages" '(.workflow_runs | length) == 5 and .total_count == 15' \
+        pipeline list-runs --limit 10 --page 2 --repo gf/rest
+
+    refuse "a run is not cancelled without a yes" "--yes" pipeline cancel 1 --repo gf/rest
+    check "a dry run cancels nothing" '.dry_run' pipeline cancel 1 --repo gf/rest --dry-run
+    check "the run still waits" '.status == "queued"' pipeline view-run 1 --repo gf/rest
+    check "a run is cancelled" '.' pipeline cancel 1 --repo gf/rest --yes
+    check "it says so" '.status == "completed" and .conclusion == "cancelled"' \
+        pipeline view-run 1 --repo gf/rest
+    check "runs are filtered" '.total_count == 1' \
+        pipeline list-runs --filter status=cancelled --repo gf/rest
+    check "a run is repeated" '.' pipeline rerun 1 --repo gf/rest
+    check "it waits again" '.status == "queued"' pipeline view-run 1 --repo gf/rest
+
+    if [ "$flavor" = gitea ]; then
+        check "workflows are listed" '.workflows[0].id == "ci.yml"' \
+            pipeline list-def --repo gf/rest
+        check "a workflow is viewed" '.name == "Build"' pipeline view-def ci.yml --repo gf/rest
+    else
+        refuse "workflows are not listed" "does not support" pipeline list-def --repo gf/rest
+    fi
+}
+
+check_secrets() {
+    local flavor="$1" kind
+
+    echo "first-secret-value" > "$work/value"
+
+    for kind in secret variable; do
+        input="$work/value"
+        check "a $kind is created from standard input" '.' "$kind" set api_key --stdin \
+            --repo gf/rest
+        refuse "input that nobody asked for is not read" "--stdin" \
+            "$kind" set api_key --repo gf/rest
+        input=/dev/null
+        refuse "a $kind without a value is refused" "it is empty" \
+            "$kind" set api_key --stdin --repo gf/rest
+
+        if [ "$flavor" = gitea ]; then
+            "$gitfleet" api put --endpoint "/repos/gf/rest/actions/${kind}s/API_KEY" --yes --json \
+                --body '{"data":"x","value":"x","description":"Mine"}' > /dev/null
+        fi
+
+        input="$work/value"
+        check "a $kind is replaced" '.' "$kind" set API_KEY --stdin --repo gf/rest
+        input=/dev/null
+
+        if [ "$flavor" = gitea ]; then
+            check "the description of the $kind stays" '.[0].description == "Mine"' \
+                api get --endpoint "/repos/gf/rest/actions/${kind}s"
+        fi
+
+        check "a $kind is listed without its value" \
+            ".total_count == 1 and .${kind}s[0].name == \"API_KEY\" and (tostring | contains(\"value\") | not)" \
+            "$kind" list --repo gf/rest
+        refuse "a $kind with a bad name is refused" "name" "$kind" set bad-name x --repo gf/rest
+
+        refuse "a $kind is not deleted without a yes" "--yes" \
+            "$kind" delete API_KEY --repo gf/rest
+        check "a dry run keeps the $kind" '.dry_run' \
+            "$kind" delete API_KEY --repo gf/rest --dry-run
+        check "the $kind is still there" '.total_count == 1' "$kind" list --repo gf/rest
+        check "a $kind is deleted" '.' "$kind" delete API_KEY --repo gf/rest --yes
+        check "the $kind is gone" '.total_count == 0' "$kind" list --repo gf/rest
+        refuse "a missing $kind is not found" "not found" \
+            "$kind" delete API_KEY --repo gf/rest --yes
+    done
+
+    refuse "there is no public key" "does not support" secret public-key --repo gf/rest
+}
+
+check_webhooks() {
+    local hook
+
+    echo "webhook-secret-value" > "$work/value"
+    input="$work/value"
+    check "a webhook is created" '.active and (tostring | contains("webhook-secret") | not)' \
+        webhook create --url http://127.0.0.1:9/hook --events push --events pull_request \
+        --secret-stdin --active --repo gf/rest
+    input=/dev/null
+
+    hook="$("$gitfleet" webhook list --repo gf/rest --json | jq '.[0].id')"
+    refuse "a webhook for an unknown event is refused" "deployment" \
+        webhook create --url http://127.0.0.1:9/hook --events deployment --active --repo gf/rest
+    check "none is left behind" 'length == 1 and (.[0].events | index("pull_request"))' \
+        webhook list --repo gf/rest
+    check "the case of an event does not matter" '.events == ["push"]' \
+        webhook create --url http://127.0.0.1:9/hook --events Push --active --repo gf/rest
+    check "the second webhook is deleted" '.' webhook delete "$(
+        "$gitfleet" webhook list --repo gf/rest --json | jq '[.[].id] | max'
+    )" --repo gf/rest --yes
+    check "a webhook is tested" '.' webhook test "$hook" --repo gf/rest
+    refuse "a webhook is not deleted without a yes" "--yes" webhook delete "$hook" --repo gf/rest
+    check "a webhook is deleted" '.' webhook delete "$hook" --repo gf/rest --yes
+    refuse "it is gone" "not found" webhook test "$hook" --repo gf/rest
+}
+
+check_rules() {
+    local flavor="$1" field=apply_to_admins rule
+
+    [ "$flavor" = forgejo ] || field=block_admin_merge_override
+
+    refuse "a free branch has no rule" "not found" \
+        policy branch-protection get main --repo gf/rest
+    check "a branch is protected" ".rule_name == \"main\" and .$field and (.enable_push | not)" \
+        policy branch-protection set main --repo gf/rest
+
+    "$gitfleet" api patch --endpoint /repos/gf/rest/branch_protections/main --yes --json \
+        --body '{"required_approvals":2,"enable_push":true}' > /dev/null
+    check "protecting it again changes nothing" \
+        '.required_approvals == 2 and .enable_push and .changed == false' \
+        policy branch-protection set main --repo gf/rest
+    refuse "a branch in other case is not the same" "not found" \
+        policy branch-protection set MAIN --repo gf/rest
+    refuse "a branch that does not exist gets no rule" "not found" \
+        policy branch-protection set mian --repo gf/rest
+    check "no other rule appeared" 'length == 1' \
+        api get --endpoint /repos/gf/rest/branch_protections
+
+    "$gitfleet" api post --endpoint /repos/gf/rest/branches --yes --json \
+        --body '{"new_branch_name":"release/1","old_branch_name":"main"}' > /dev/null
+    check "a pattern is protected" '.rule_name == "release/*"' \
+        policy branch-protection set 'release/*' --repo gf/rest
+    check "it covers a branch" '.rule_name == "release/*"' \
+        policy branch-protection get release/1 --repo gf/rest
+    "$gitfleet" api patch --endpoint '/repos/gf/rest/branch_protections/release%2F*' --yes --json \
+        --body '{"required_approvals":2}' > /dev/null
+    check "a covered branch keeps its approvals" \
+        '.rule_name == "release/*" and .required_approvals == 2 and .changed == false' \
+        policy branch-protection set release/1 --repo gf/rest
+    check "the pattern is still in effect" '.effective_branch_protection_name == "release/*"' \
+        api get --endpoint /repos/gf/rest/branches/release%2F1
+
+    check "a narrower pattern says that the older rule wins" '.note | contains("older rule")' \
+        policy branch-protection set 'release/1*' --repo gf/rest
+    check "the older rule does win" '.effective_branch_protection_name == "release/*"' \
+        api get --endpoint /repos/gf/rest/branches/release%2F1
+    check "the narrower rule is deleted" '.' \
+        policy branch-protection delete 'release/1*' --repo gf/rest --yes
+
+    "$gitfleet" repo create empty --json > /dev/null
+    refuse "a branch of an empty repository needs a pattern" "a pattern such as 'main*'" \
+        policy branch-protection set main --repo gf/empty
+    check "a pattern protects it" '.rule_name == "main*"' \
+        policy branch-protection set 'main*' --repo gf/empty
+
+    refuse "a rule is not deleted without a yes" "--yes" \
+        policy branch-protection delete main --repo gf/rest
+    check "a rule is deleted" '.' policy branch-protection delete main --repo gf/rest --yes
+    check "a rule for a pattern is deleted" '.' \
+        policy branch-protection delete 'release/*' --repo gf/rest --yes
+    refuse "a rule is gone" "not found" policy branch-protection get release/1 --repo gf/rest
+
+    check "a tag is protected" '.pattern == "v*"' \
+        policy tag-protection create 'v*' --repo gf/rest
+    rule="$("$gitfleet" policy tag-protection list --repo gf/rest --json | jq -r '.[0].identifier')"
+    check "its creator is allowed" '.whitelist_usernames == ["gf"]' \
+        api get --endpoint "/repos/gf/rest/tag_protections/$rule"
+    refuse "a pattern does not name a rule" "by its number" \
+        policy tag-protection delete 'v*' --repo gf/rest --yes
+    check "a tag rule is deleted" '.' \
+        policy tag-protection delete "$rule" --repo gf/rest --yes
+    check "no tag rule is left" 'length == 0' policy tag-protection list --repo gf/rest
+}
+
+check_wiki() {
+    check "a wiki without pages is empty" 'length == 0' wiki list --repo gf/rest
+    refuse "the wiki of a missing repository is not found" "not found" wiki list --repo gf/none
+    check "a page is created" '.content == "Hello"' \
+        wiki create --title Home --content Hello --repo gf/rest
+    refuse "a page is not created twice" "already exists" \
+        wiki create --title Home --content Other --repo gf/rest
+    check "a page with a difficult name is created" '.title == "Guides/How To-Do é?"' \
+        wiki create --title "Guides/How To-Do é?" --content Hello --repo gf/rest
+    check "it is found by its title" '.content == "Hello"' \
+        wiki view "Guides/How To-Do é?" --repo gf/rest
+    check "it is edited" '.title == "Guides/How To-Do é?" and .content == "Changed"' \
+        wiki edit "Guides/How To-Do é?" --content Changed --repo gf/rest
+    refuse "a missing page is not edited" "not found" \
+        wiki edit Hme --content Changed --repo gf/rest
+    check "no other page appeared" 'length == 2 and any(.[]; .title == "Home")' \
+        wiki list --repo gf/rest
+    check "a page is found by its path" '.content == "Changed"' wiki view \
+        "$("$gitfleet" wiki list --repo gf/rest --json |
+            jq -r '.[] | select(.title != "Home").path')" --repo gf/rest
+    refuse "a page is not deleted without a yes" "--yes" wiki delete Home --repo gf/rest
+    check "a page is deleted" '.' wiki delete "Guides/How To-Do é?" --repo gf/rest --yes
+    check "the other page stays" 'length == 1' wiki list --repo gf/rest
+
+    "$gitfleet" wiki create --title "a b" --content space --repo gf/rest --json > /dev/null
+    "$gitfleet" wiki create --title "a-b" --content hyphen --repo gf/rest --json > /dev/null
+    check "a similar title is another page" '.content == "hyphen"' wiki view a-b --repo gf/rest
+    check "only the named page is edited" '.title == "a-b"' \
+        wiki edit a-b --content edited --repo gf/rest
+    check "its neighbour keeps its text" '.content == "space"' wiki view "a b" --repo gf/rest
+    check "only the named page is deleted" '.' wiki delete a-b --repo gf/rest --yes
+    refuse "deleting it again does not reach the neighbour" "wiki page 'a b'" \
+        wiki delete a-b --repo gf/rest --yes
+    refuse "nor does an edit" "wiki page 'a b'" \
+        wiki edit a-b --content Other --repo gf/rest
+    check "its neighbour is still there" 'map(.title) | sort == ["Home", "a b"]' \
+        wiki list --repo gf/rest
+    check "its neighbour is found by its path" '.title == "a b"' wiki view a-b --repo gf/rest
+    check "its neighbour is deleted" '.' wiki delete "a b" --repo gf/rest --yes
+}
+
+check_people() {
+    local flavor="$1" host="$2"
+
+    "$gitfleet" api post --endpoint /orgs --body '{"username":"crew"}' --yes --json > /dev/null
+
+    check "a team is created" '.slug == "Web-Devs" and .units_map["repo.code"] == "read"' \
+        access team create crew "Web-Devs"
+    refuse "a team name with a space is explained" "Name" access team create crew "Two Words"
+    check "teams are listed" 'length == 2' access team list crew
+    "$gitfleet" api put --yes --json --body '{}' --endpoint "/teams/$(
+        "$gitfleet" access team list crew --json | jq '.[] | select(.name == "Web-Devs").id'
+    )/members/ann" > /dev/null
+    check "a team has members" '.[0].login == "ann"' access team list-members crew web-devs
+    refuse "a missing team is not found" "not found" access team list-members crew none
+    check "an organization has members" 'length == 2 and .[0].type == "User"' \
+        access org list-members crew
+    refuse "nobody is invited to an organization" "does not support" access org invite crew ann
+    refuse "nobody is removed without a yes" "--yes" access org remove crew ann
+    check "a member is removed" '.' access org remove crew ann --yes
+    refuse "a stranger is not removed" "not found" access org remove crew ann --yes
+    refuse "the last owner stays" "last member" access org remove crew gf --yes
+
+    as_ann "$flavor" "$host" POST /repos/gf/rest/issues '{"title":"Hello","body":"@gf"}'
+
+    for _ in $(seq 30); do
+        if "$gitfleet" inbox list --json | jq -e 'length > 0' > /dev/null; then
+            break
+        fi
+
+        sleep 1
+    done
+
+    check "a notification is listed" \
+        '.[0] | .subject_title == "Hello" and .unread and .repository == "gf/rest"' inbox list
+    check "one repository has its own" 'length == 1' inbox list --repo gf/rest
+    refuse "participation is unknown" "does not support" inbox list --participating
+    refuse "notifications are not read without a yes" "--yes" inbox mark-read
+    check "notifications are read" '.' inbox mark-read --yes
+    check "none is unread" 'length == 0' inbox list
+    check "all of them are still there" 'length == 1 and (.[0].unread | not)' inbox list --all
+}
+
+check_rest() {
+    local flavor="$1" host="$2" template version
+
+    "$gitfleet" repo create rest --initialize --json > /dev/null
+
+    check_pipelines "$flavor"
+    check_secrets "$flavor"
+    check_webhooks
+    check_rules "$flavor"
+    check_wiki
+    check_people "$flavor" "$host"
+
+    add_runner "$flavor" "$host"
+    check "a runner is listed" '.[0].name == "box" and .[0].status == "offline"' \
+        runner list --repo gf/rest
+    refuse "a runner is not removed without a yes" "--yes" runner remove 1 --repo gf/rest
+    check "a runner is removed" '.' runner remove 1 --repo gf/rest --yes
+    check "no runner is left" 'length == 0' runner list --repo gf/rest
+
+    for version in 1.0 1.1; do
+        echo hello | curl --fail --silent --show-error --output /dev/null --upload-file - \
+            --header "Authorization: token $(token_of_profile)" \
+            "$host/api/packages/gf/generic/tool/$version/tool.txt"
+    done
+    check "packages are listed by version" 'length == 2 and .[0].package_type == "generic"' \
+        registry list --owner gf
+    check "another type has none" 'length == 0' \
+        registry list --owner gf --package-type npm
+    check "a package has its versions" '.version == "1.1" and .versions == ["1.1", "1.0"]' \
+        registry view --owner gf --package-type generic --package-name tool
+    refuse "a missing package is not found" "not found" \
+        registry view --owner gf --package-type generic --package-name too
+
+    check "a repository without templates has none" 'length == 0' template list --repo gf/rest
+    template="$(printf -- '---\nname: Bug\nabout: A bug\nlabels:\n  - bug\n---\nBody\n' | base64 | tr -d '\n')"
+    "$gitfleet" api post --endpoint /repos/gf/rest/contents/.gitea/ISSUE_TEMPLATE/bug.md \
+        --yes --json --body "{\"content\":\"$template\",\"message\":\"template\"}" > /dev/null
+    check "a template is listed" '.[0].name == "Bug" and .[0].labels == ["bug"]' \
+        template list --repo gf/rest
+
+    check "licenses are listed" 'length > 5' license list
+    check "a license is viewed" '.body | startswith("MIT License")' license view MIT
+
+    refuse "environments are not supported" "does not support" environment list --repo gf/rest
+    refuse "deployments are not supported" "does not support" deploy list --repo gf/rest
+    refuse "snippets are not supported" "does not support" snippet list --owner gf
+
+    use_token "$flavor" "$host" automation write:repository
+    check "variables need write:repository" '.' variable set MODE fast --repo gf/rest
+    check "runs need no more" '.total_count > 0' pipeline list-runs --repo gf/rest
+    check "webhooks need no more" 'length == 0' webhook list --repo gf/rest
+    check "the wiki needs no more" 'length == 1' wiki list --repo gf/rest
+    check "branch rules need no more" '.' policy branch-protection set main --repo gf/rest
+    refuse "a tag rule needs read:user" "403" policy tag-protection create 'v*' --repo gf/rest
+
+    use_token "$flavor" "$host" rules write:repository,read:user
+    check "a tag rule needs no more than that" '.' \
+        policy tag-protection create 'v*' --repo gf/rest
+
+    use_token "$flavor" "$host" inbox write:notification
+    check "notifications need write:notification" 'length == 0' inbox list
+    use_token "$flavor" "$host" packages read:package
+    check "packages need read:package" 'length == 2' registry list --owner gf
+    use_token "$flavor" "$host" people write:organization
+    check "teams need write:organization" '.' access team create crew writers
+    use_token "$flavor" "$host" texts read:misc
+    check "licenses need read:misc" '.key == "MIT"' license view MIT
+
+    use_token "$flavor" "$host" last write:repository,read:user
+}
+
 # One workspace with a repository on each server.
 check_fleet() {
     export GITFLEET_HOME="$work/fleet"
@@ -453,6 +830,11 @@ for flavor in $flavors; do
     docker exec "gf-test-$flavor" gitea admin user create --username gf --email gf@example.com \
         --random-password --must-change-password=false --admin > /dev/null
 
+    docker exec "gf-test-$flavor" gitea admin user create --username ann --email ann@example.com \
+        --random-password --must-change-password=false > /dev/null
+    docker exec "gf-test-$flavor" gitea admin user generate-access-token --username ann \
+        --token-name issues --scopes write:issue --raw | tail -n 1 > "$work/$flavor-ann"
+
     export GITFLEET_HOME="$work/$flavor"
     use_token "$flavor" "$host" everything all
 
@@ -462,6 +844,9 @@ for flavor in $flavors; do
 
     use_token "$flavor" "$host" collaboration all
     check_collaboration "$flavor" "$host"
+
+    use_token "$flavor" "$host" rest all
+    check_rest "$flavor" "$host"
 done
 
 if [ "$flavors" = "forgejo gitea" ]; then

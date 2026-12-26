@@ -15,7 +15,14 @@ pub enum VariableCommand {
     #[command(about = "Set a variable.")]
     Set {
         name: String,
-        value: String,
+        #[arg(help = "Value of the variable. Leave it out to type it, or use --stdin.")]
+        value: Option<String>,
+        #[arg(
+            long,
+            conflicts_with = "value",
+            help = "Read the value from standard input."
+        )]
+        stdin: bool,
         #[arg(long)]
         repo: Option<String>,
     },
@@ -41,10 +48,23 @@ pub async fn run(cmd: VariableCommand, app: &App) -> Result<(), GitfleetError> {
             service::variables::list(p, app.renderer(), owner, name).await
         }
 
-        VariableCommand::Set { name, value, repo } => {
+        VariableCommand::Set {
+            name,
+            value,
+            stdin,
+            repo,
+        } => {
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             let (owner, repo_name) = crate::repo_util::split_repo(&repo_str)?;
+
+            let value = gitfleet_core::prompt::hidden_value(
+                value,
+                stdin,
+                &format!("Value of variable '{name}'?"),
+                app.renderer().mode(),
+            )?;
+
             service::variables::set(p, app.renderer(), owner, repo_name, &name, &value).await
         }
 
@@ -151,7 +171,8 @@ mod tests {
         run(
             VariableCommand::Set {
                 name: "ENV".into(),
-                value: "prod".into(),
+                value: Some("prod".into()),
+                stdin: false,
                 repo: Some("org/repo".into()),
             },
             &app,
@@ -167,7 +188,8 @@ mod tests {
         let result = run(
             VariableCommand::Set {
                 name: "ENV".into(),
-                value: "prod".into(),
+                value: Some("prod".into()),
+                stdin: false,
                 repo: Some("org/repo".into()),
             },
             &app,

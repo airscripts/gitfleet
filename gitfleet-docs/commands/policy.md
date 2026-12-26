@@ -30,9 +30,14 @@ for merges, force pushes, releases, or tag creation.
 
 ## Provider Support
 
-GitHub and GitLab both support repository policies. GitLab supports protected
+All providers support repository policies. GitLab, Forgejo, and Gitea support protected
 tags through `policy tag-protection`; GitHub reports protected tags as
 unsupported and should use [govern](./govern.md) rulesets where appropriate.
+
+On Forgejo and Gitea, `branch-protection set` leaves a branch alone that a rule
+covers already, shows that rule, and returns `"changed": false` in JSON.
+`tag-protection create` lets only you create such tags. See
+[Providers](../providers.md#what-forgejo-and-gitea-share).
 
 ## Safety Notes
 

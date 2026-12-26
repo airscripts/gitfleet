@@ -27,7 +27,8 @@ as container packages.
 
 ## Provider Support
 
-GitHub and GitLab both expose package registry capability.
+All providers support the package registry. Forgejo and Gitea list each version of a
+package on its own.
 
 ## Safety Notes
 

@@ -13,7 +13,7 @@ is [../AGENTS.md](../AGENTS.md).
 
 ## Boundaries
 
-`gitfleet-core/provider.rs` defines the provider traits and capability subtraits.
+`gitfleet-core/src/provider.rs` defines the provider traits and capability subtraits.
 Provider wire types stay inside `gitfleet-providers` and are normalized before
 crossing the crate boundary.
 

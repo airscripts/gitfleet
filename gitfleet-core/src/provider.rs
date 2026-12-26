@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::errors::GitfleetError;
+use crate::errors::{GitfleetError, SecretEncryptionError};
 use crate::types::{
     AuthStatus, CodeSearchResult, CodespaceSummary, DependencyReviewChange, DeploymentSummary,
     Discussion, EnvironmentListResponse, GistSummary, GpgKeySummary, IssueTemplate, Label,
@@ -661,6 +661,8 @@ pub trait PolicyOps: Send + Sync {
         repo: &str,
         branch: &str,
     ) -> Result<serde_json::Value, GitfleetError>;
+    /// Returns the rule. One that was there before and is left alone has `"changed": false`,
+    /// and `"note"` says what a person should know about a new one.
     async fn protect_branch(
         &self,
         repo: &str,
@@ -825,6 +827,27 @@ pub trait SecretOps: Send + Sync {
         encrypted_value: &str,
         key_id: &str,
     ) -> Result<(), GitfleetError>;
+    /// Stores a secret from its plain value. By default it is encrypted here with the public key of
+    /// the repository.
+    async fn store_repo_secret(
+        &self,
+        owner: &str,
+        repo: &str,
+        name: &str,
+        value: &str,
+    ) -> Result<(), GitfleetError> {
+        let key = self.get_repo_public_key(owner, repo).await?;
+
+        let encrypted = crate::secrets::encrypt_secret(value, &key.key).map_err(|error| {
+            GitfleetError::from(SecretEncryptionError::new(format!(
+                "Failed to encrypt secret: {error}"
+            )))
+        })?;
+
+        self.set_repo_secret(owner, repo, name, &encrypted, &key.key_id)
+            .await
+    }
+
     async fn delete_repo_secret(
         &self,
         owner: &str,

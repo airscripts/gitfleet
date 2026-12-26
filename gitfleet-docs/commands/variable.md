@@ -18,6 +18,9 @@ Use variables for non-secret configuration. Values can still affect builds and
 deployments, so review dependent pipelines before deleting or changing them. Use
 `secret` for sensitive values when the provider supports repository secrets.
 
+Without a value, `variable set` asks for it at a terminal. In a script, `--stdin` reads it
+from standard input.
+
 ## Common Commands
 
 - `gitfleet variable list --repo owner/repository`
@@ -26,8 +29,8 @@ deployments, so review dependent pipelines before deleting or changing them. Use
 
 ## Provider Support
 
-GitHub and GitLab both expose variable support. The value of a GitLab variable
-that is masked or hidden is left out of `list` and `get`.
+All providers support variables. For Forgejo and Gitea, `variable list` hides the
+values. The value of a GitLab variable that is masked or hidden is left out of `list`.
 
 ## Safety Notes
 

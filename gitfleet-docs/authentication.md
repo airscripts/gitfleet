@@ -143,6 +143,13 @@ Forgejo and Gitea create tokens under Settings, Applications. Each permission is
 | `change`, `release` | `write:repository`, and `read:issue` to view |
 | `search issues` | `read:issue`, `read:repository` |
 | `repo star`, `identity` | `write:user` |
+| `pipeline`, `runner`, `secret`, `variable`, `webhook`, `wiki` | `write:repository` |
+| `policy` | `write:repository`, and `read:user` to protect a tag |
+| `access` | `write:organization` |
+| `inbox` | `write:notification` |
+| `registry` | `read:package` |
+| `template` | `read:repository` |
+| `license` | `read:misc` |
 
 A token can also be limited to public repositories. Private ones then look as if
 they did not exist.

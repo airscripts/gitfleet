@@ -2243,3 +2243,175 @@ token = "secret-x"
         .success()
         .stdout(predicate::str::contains("Switched to profile 'x'"));
 }
+
+/// Secrets come in through standard input, reach the server as they are, and show up nowhere else.
+#[test]
+fn secret_values_come_from_standard_input_and_stay_out_of_the_output() {
+    use wiremock::matchers::{body_partial_json, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(MockServer::start());
+
+    let mocks = [
+        (
+            "actions/secrets/KEY",
+            serde_json::json!({ "data": "top\nvalue" }),
+        ),
+        (
+            "actions/variables/KEY",
+            serde_json::json!({ "value": "top\nvalue" }),
+        ),
+        (
+            "hooks",
+            serde_json::json!({ "config": { "secret": "top\nvalue" } }),
+        ),
+    ];
+
+    for (endpoint, body) in mocks {
+        let verb = if endpoint.contains("secrets") {
+            "PUT"
+        } else {
+            "POST"
+        };
+        let hook = serde_json::json!({ "id": 1, "type": "forgejo", "events": ["push"] });
+
+        runtime.block_on(
+            Mock::given(method(verb))
+                .and(path(format!("/api/v1/repos/org/repo/{endpoint}")))
+                .and(body_partial_json(body))
+                .respond_with(ResponseTemplate::new(201).set_body_json(hook))
+                .expect(2)
+                .mount(&server),
+        );
+    }
+
+    let home = tempfile::tempdir().unwrap();
+    let clone = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+    make_clone(clone.path(), &format!("{}/org/repo.git", server.uri()));
+
+    let credentials = format!(
+        "active_profile = \"f\"\n\n[profiles.f]\nprovider = \"forgejo\"\nhost = \"{}\"\ntoken = \"secret-f\"\n",
+        server.uri()
+    );
+
+    std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
+
+    let commands: [&[&str]; 3] = [
+        &["secret", "set", "KEY", "--stdin"],
+        &["variable", "set", "KEY", "--stdin"],
+        &[
+            "webhook",
+            "create",
+            "--url",
+            "https://example.com",
+            "--events",
+            "push",
+            "--secret-stdin",
+        ],
+    ];
+
+    for command in commands {
+        for flag in ["--json", "--debug"] {
+            in_clone(home.path(), clone.path(), command)
+                .arg(flag)
+                .write_stdin("top\nvalue\n")
+                .assert()
+                .success()
+                .stdout(predicate::str::contains("top").not())
+                .stderr(predicate::str::contains("top").not());
+        }
+
+        for nothing in ["", "\n"] {
+            in_clone(home.path(), clone.path(), command)
+                .write_stdin(nothing)
+                .assert()
+                .failure()
+                .stderr(predicate::str::contains("it is empty"));
+        }
+    }
+
+    // In a loop such as `while read name value`, the input holds the other lines.
+    for command in [["secret", "set", "KEY"], ["variable", "set", "KEY"]] {
+        in_clone(home.path(), clone.path(), &command)
+            .write_stdin("OTHER value\n")
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("--stdin"));
+    }
+
+    let empty: [&[&str]; 2] = [
+        &["secret", "set", "KEY", ""],
+        &[
+            "webhook",
+            "create",
+            "--url",
+            "https://a.test",
+            "--secret",
+            "",
+        ],
+    ];
+
+    for command in empty {
+        in_clone(home.path(), clone.path(), command)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("it is empty"));
+    }
+}
+
+#[test]
+fn a_note_of_the_server_cannot_control_the_terminal() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let server = runtime.block_on(MockServer::start());
+
+    let branch = serde_json::json!({ "name": "main", "effective_branch_protection_name": "" });
+    let rule = serde_json::json!({ "rule_name": "main", "note": "read \u{1b}[2J\u{7}this" });
+
+    runtime.block_on(async {
+        Mock::given(method("GET"))
+            .and(path("/api/v1/repos/org/repo/branches/main"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(branch))
+            .mount(&server)
+            .await;
+
+        Mock::given(method("POST"))
+            .and(path("/api/v1/repos/org/repo/branch_protections"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(rule))
+            .expect(1)
+            .mount(&server)
+            .await;
+    });
+
+    let home = tempfile::tempdir().unwrap();
+    let clone = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".config/gitfleet");
+
+    std::fs::create_dir_all(&folder).unwrap();
+    make_clone(clone.path(), &format!("{}/org/repo.git", server.uri()));
+
+    let credentials = format!(
+        "active_profile = \"f\"\n\n[profiles.f]\nprovider = \"forgejo\"\nhost = \"{}\"\ntoken = \"secret-f\"\n",
+        server.uri()
+    );
+
+    std::fs::write(folder.join("credentials.toml"), credentials).unwrap();
+
+    in_clone(
+        home.path(),
+        clone.path(),
+        &["policy", "branch-protection", "set", "main"],
+    )
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("read "))
+    .stdout(predicate::str::contains("this"))
+    .stdout(predicate::str::contains("\u{1b}[2J").not())
+    .stdout(predicate::str::contains("\u{7}").not());
+}

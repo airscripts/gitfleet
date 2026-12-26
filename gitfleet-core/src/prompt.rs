@@ -63,6 +63,60 @@ pub fn prompt_password(message: &str) -> Result<String, GitfleetError> {
         .map_err(|e| GitfleetError::new(format!("Prompt failed: {e}")))
 }
 
+/// Returns `value`, or reads it from standard input when `from_input` says so, or asks for it at a
+/// terminal without showing it. The last two keep it out of the arguments, which other users of the
+/// machine can see and shells remember.
+///
+/// Input that nobody asked to read is left alone, because it can belong to a loop around the command.
+pub fn hidden_value(
+    value: Option<String>,
+    from_input: bool,
+    message: &str,
+    mode: OutputMode,
+) -> Result<String, GitfleetError> {
+    use std::io::{IsTerminal, Read};
+
+    if let Some(value) = value {
+        return Ok(value);
+    }
+
+    if std::io::stdin().is_terminal() {
+        guard_non_interactive(&format!("{message} (pass it through standard input)"), mode)?;
+
+        return require_value(prompt_password(message)?, message);
+    }
+
+    if !from_input {
+        return Err(GitfleetError::new(format!(
+            "{message} (pass it as an argument, or use --stdin to read it from standard input)"
+        )));
+    }
+
+    let mut input = String::new();
+
+    std::io::stdin()
+        .read_to_string(&mut input)
+        .map_err(|error| GitfleetError::new(format!("Failed to read standard input: {error}")))?;
+
+    require_value(without_line_break(&input).to_string(), message)
+}
+
+/// An empty secret protects nothing, and mostly comes from a variable that is not set.
+pub fn require_value(value: String, message: &str) -> Result<String, GitfleetError> {
+    if value.is_empty() {
+        return Err(GitfleetError::new(format!("{message} (it is empty)")));
+    }
+
+    Ok(value)
+}
+
+/// Tools such as `echo` end their output with a line break that is not part of the value.
+fn without_line_break(input: &str) -> &str {
+    let value = input.strip_suffix('\n').unwrap_or(input);
+
+    value.strip_suffix('\r').unwrap_or(value)
+}
+
 pub fn prompt_text_with_placeholder(
     message: &str,
     placeholder: &str,
@@ -236,5 +290,28 @@ mod tests {
 
         // SAFETY: This test serializes process-environment mutation with `serial_test`.
         unsafe { std::env::remove_var("GITFLEET_CI") };
+    }
+
+    #[test]
+    fn a_value_from_input_loses_one_line_break() {
+        assert_eq!(without_line_break("secret\n"), "secret");
+        assert_eq!(without_line_break("secret\r\n"), "secret");
+        assert_eq!(without_line_break("a\nb\n\n"), "a\nb\n");
+        assert_eq!(without_line_break(" secret "), " secret ");
+        assert_eq!(without_line_break("\n"), "");
+    }
+
+    #[test]
+    fn an_empty_value_is_refused() {
+        assert!(require_value(String::new(), "Value?").is_err());
+        assert_eq!(require_value(" ".into(), "Value?").unwrap(), " ");
+    }
+
+    #[test]
+    fn a_value_from_the_arguments_is_taken_as_it_is() {
+        let value =
+            hidden_value(Some("secret\n".into()), false, "Value?", OutputMode::Json).unwrap();
+
+        assert_eq!(value, "secret\n");
     }
 }

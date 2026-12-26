@@ -11,10 +11,17 @@ Semantic Versioning.
   their default hosts and any other server through `--host`, including a port, a
   path, and plain HTTP when it is written out. They support repositories, labels,
   search, code, browsing, identity, raw API requests, changes, reviews, issues,
-  milestones, and releases.
+  milestones, releases, pipelines, runners, secrets, variables, webhooks, teams,
+  protected branches and tags, wikis, packages, notifications, issue templates, and
+  licenses.
+- `secret set` and `variable set` ask for the value at a terminal when it is left out, and
+  `--stdin` reads it from standard input. `webhook create --secret-stdin` does both for its
+  secret. That keeps secrets out of the arguments, which other users of a machine can see.
 
 ### Changed
 
+- An empty secret is an error for all providers, so `secret set NAME ''` and
+  `webhook create --secret ''` fail now.
 - `workspace archive` also archives repositories on the servers of other profiles,
   when exactly one profile fits a server, instead of skipping them. The question
   before it names the servers and the number of repositories, each result names its

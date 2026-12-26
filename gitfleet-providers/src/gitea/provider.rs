@@ -1,7 +1,8 @@
 use gitfleet_core::provider::{
-    AuthOps, BrowseOps, ChangeOps, CodeOps, GitProvider, IdentityOps, IssueOps, LabelOps,
-    PlanningOps, ProviderCapability, ProviderContext, ProviderId, RawApiOps, ReleaseOps, RepoOps,
-    ReviewOps, SearchOps,
+    AccessOps, AuthOps, BrowseOps, ChangeOps, CodeOps, GitProvider, IdentityOps, IssueOps,
+    LabelOps, LicenseOps, NotificationOps, PipelineOps, PlanningOps, PolicyOps, ProviderCapability,
+    ProviderContext, ProviderId, RawApiOps, RegistryOps, ReleaseOps, RepoOps, ReviewOps, RunnerOps,
+    SearchOps, SecretOps, TemplateOps, VariableOps, WebhookOps, WikiOps,
 };
 
 use crate::gitea::Flavor;
@@ -19,6 +20,19 @@ static CAPABILITIES: &[ProviderCapability] = &[
     ProviderCapability::Code,
     ProviderCapability::Labels,
     ProviderCapability::Browsing,
+    ProviderCapability::Pipelines,
+    ProviderCapability::Runners,
+    ProviderCapability::Secrets,
+    ProviderCapability::Variables,
+    ProviderCapability::Webhooks,
+    ProviderCapability::Access,
+    ProviderCapability::RepositoryPolicies,
+    ProviderCapability::TagProtection,
+    ProviderCapability::Notifications,
+    ProviderCapability::Wiki,
+    ProviderCapability::Registry,
+    ProviderCapability::Templates,
+    ProviderCapability::Licenses,
     ProviderCapability::RawApi,
 ];
 
@@ -109,6 +123,54 @@ impl GitProvider for GiteaProvider {
     }
 
     fn browse_ops(&self) -> Option<&dyn BrowseOps> {
+        Some(&self.client)
+    }
+
+    fn pipeline_ops(&self) -> Option<&dyn PipelineOps> {
+        Some(&self.client)
+    }
+
+    fn wiki_ops(&self) -> Option<&dyn WikiOps> {
+        Some(&self.client)
+    }
+
+    fn registry_ops(&self) -> Option<&dyn RegistryOps> {
+        Some(&self.client)
+    }
+
+    fn runner_ops(&self) -> Option<&dyn RunnerOps> {
+        Some(&self.client)
+    }
+
+    fn webhook_ops(&self) -> Option<&dyn WebhookOps> {
+        Some(&self.client)
+    }
+
+    fn access_ops(&self) -> Option<&dyn AccessOps> {
+        Some(&self.client)
+    }
+
+    fn policy_ops(&self) -> Option<&dyn PolicyOps> {
+        Some(&self.client)
+    }
+
+    fn notification_ops(&self) -> Option<&dyn NotificationOps> {
+        Some(&self.client)
+    }
+
+    fn template_ops(&self) -> Option<&dyn TemplateOps> {
+        Some(&self.client)
+    }
+
+    fn secret_ops(&self) -> Option<&dyn SecretOps> {
+        Some(&self.client)
+    }
+
+    fn variable_ops(&self) -> Option<&dyn VariableOps> {
+        Some(&self.client)
+    }
+
+    fn license_ops(&self) -> Option<&dyn LicenseOps> {
         Some(&self.client)
     }
 

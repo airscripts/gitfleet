@@ -19,7 +19,7 @@ run, or rerun a failed pipeline.
 
 Use a token with CI/CD read permission, and write permission for trigger,
 cancel, or rerun operations. GitHub requires a pipeline definition ID when
-triggering; GitLab may use different provider concepts underneath the normalized
+triggering, and Forgejo and Gitea the name of the workflow file; GitLab may use different provider concepts underneath the normalized
 command.
 
 ## Common Commands
@@ -35,7 +35,8 @@ command.
 
 ## Provider Support
 
-GitHub and GitLab both support pipeline operations.
+All providers support pipeline operations. Forgejo has no list of definitions, so
+`list-def` and `view-def` are unsupported there.
 
 ## Safety Notes
 

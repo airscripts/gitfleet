@@ -20,8 +20,14 @@ pub enum WebhookCommand {
         url: String,
         #[arg(long)]
         events: Vec<String>,
-        #[arg(long)]
+        #[arg(
+            long,
+            conflicts_with = "secret_stdin",
+            help = "Secret that signs the deliveries. Other users of this machine can see arguments, so prefer --secret-stdin."
+        )]
         secret: Option<String>,
+        #[arg(long, help = "Read the secret from standard input, or ask for it.")]
+        secret_stdin: bool,
         #[arg(long)]
         active: bool,
     },
@@ -58,9 +64,24 @@ pub async fn run(cmd: WebhookCommand, app: &App) -> Result<(), GitfleetError> {
             url,
             events,
             secret,
+            secret_stdin,
             active,
         } => {
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
+
+            let secret = if secret_stdin || secret.is_some() {
+                let question = "Secret of the webhook?";
+                let secret = gitfleet_core::prompt::hidden_value(
+                    secret,
+                    secret_stdin,
+                    question,
+                    app.renderer().mode(),
+                )?;
+
+                Some(gitfleet_core::prompt::require_value(secret, question)?)
+            } else {
+                None
+            };
 
             let mut config = serde_json::json!({
                 "url": url,
@@ -176,6 +197,7 @@ mod tests {
                 url: "https://example.com/hook".into(),
                 events: vec!["push".into()],
                 secret: None,
+                secret_stdin: false,
                 active: true,
             },
             &app,
@@ -194,6 +216,7 @@ mod tests {
                 url: "https://example.com/hook".into(),
                 events: vec!["push".into(), "pull_request".into()],
                 secret: Some("s3cr3t".into()),
+                secret_stdin: false,
                 active: false,
             },
             &app,
@@ -212,6 +235,7 @@ mod tests {
                 url: "https://example.com/hook".into(),
                 events: vec!["push".into()],
                 secret: None,
+                secret_stdin: false,
                 active: true,
             },
             &app,
@@ -230,6 +254,7 @@ mod tests {
                 url: "https://example.com/hook".into(),
                 events: vec!["push".into()],
                 secret: None,
+                secret_stdin: false,
                 active: true,
             },
             &app,

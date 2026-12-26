@@ -132,11 +132,22 @@ async fn run_branch_protection(
 
             if app.renderer().is_json() {
                 app.renderer().write_result(&data);
+            } else if data["changed"] == false {
+                app.renderer().render_info_box(
+                    "Branch protection left unchanged",
+                    &format!("A rule covers '{branch}' already. Nothing was changed."),
+                );
+                app.renderer().render_key_values(&rule_settings(&data));
             } else {
                 app.renderer().render_success_box(
                     "Branch protection set",
                     &format!("Protection enabled for branch '{branch}'"),
                 );
+
+                if let Some(note) = data["note"].as_str() {
+                    app.renderer()
+                        .write_value(&gitfleet_core::output::plain(note));
+                }
             }
 
             Ok(())
@@ -185,6 +196,40 @@ async fn run_branch_protection(
             Ok(())
         }
     }
+}
+
+/// What a rule of Forgejo or Gitea enforces. Its name can be a pattern that covers more branches.
+fn rule_settings(rule: &serde_json::Value) -> [(&'static str, String); 4] {
+    let direct_pushes = match (&rule["enable_push"], &rule["enable_push_whitelist"]) {
+        (serde_json::Value::Bool(true), serde_json::Value::Bool(true)) => "Some people",
+        (serde_json::Value::Bool(true), _) => "Everybody who can write",
+        _ => "Nobody",
+    };
+
+    let holds_for_administrators = ["apply_to_admins", "block_admin_merge_override"]
+        .iter()
+        .any(|field| rule[*field] == true);
+
+    [
+        (
+            "Rule",
+            gitfleet_core::output::plain(rule["rule_name"].as_str().unwrap_or_default()),
+        ),
+        (
+            "Required Approvals",
+            rule["required_approvals"].as_u64().unwrap_or(0).to_string(),
+        ),
+        ("Direct Pushes", direct_pushes.to_string()),
+        (
+            "Holds For Administrators",
+            if holds_for_administrators {
+                "Yes"
+            } else {
+                "No"
+            }
+            .to_string(),
+        ),
+    ]
 }
 
 async fn run_tag_protection(cmd: TagProtectionSubcommand, app: &App) -> Result<(), GitfleetError> {
@@ -588,5 +633,38 @@ mod tests {
         .await;
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn the_name_of_a_rule_cannot_hide_the_settings_below_it() {
+        let rule = rule_settings(&serde_json::json!({ "rule_name": "main\u{1b}[8m\u{7}" }));
+
+        assert!(!rule[0].1.contains('\u{1b}'));
+        assert!(!rule[0].1.contains('\u{7}'));
+    }
+
+    #[test]
+    fn the_settings_of_a_rule_are_not_better_than_they_are() {
+        let weak = rule_settings(&serde_json::json!({
+            "rule_name": "main",
+            "enable_push": true,
+            "apply_to_admins": false,
+        }));
+
+        assert_eq!(weak[1].1, "0");
+        assert_eq!(weak[2].1, "Everybody who can write");
+        assert_eq!(weak[3].1, "No");
+
+        let strong = rule_settings(&serde_json::json!({
+            "rule_name": "release/*",
+            "required_approvals": 2,
+            "enable_push": false,
+            "block_admin_merge_override": true,
+        }));
+
+        assert_eq!(strong[0].1, "release/*");
+        assert_eq!(strong[1].1, "2");
+        assert_eq!(strong[2].1, "Nobody");
+        assert_eq!(strong[3].1, "Yes");
     }
 }

@@ -23,11 +23,12 @@ current terminal session.
 
 - `gitfleet inbox list`
 - `gitfleet inbox list --repo owner/repository`
-- `gitfleet inbox mark-read --repo owner/repository --yes`
+- `gitfleet inbox mark-read --yes`
 
 ## Provider Support
 
-GitHub and GitLab both expose notification support.
+All providers support notifications. `--participating` is unsupported on Forgejo and
+Gitea.
 
 ## Safety Notes
 

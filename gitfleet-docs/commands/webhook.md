@@ -17,7 +17,8 @@ endpoint, or testing delivery.
 ## Before You Run
 
 Confirm that you control the destination URL and understand which events will be
-sent. Webhook secrets should be treated as sensitive values. Testing a webhook
+sent. Webhook secrets should be treated as sensitive values: `--secret-stdin` asks for
+one or reads it from standard input, and keeps it out of the arguments. Testing a webhook
 may send a real delivery to the configured endpoint.
 
 ## Common Commands
@@ -29,7 +30,8 @@ may send a real delivery to the configured endpoint.
 
 ## Provider Support
 
-GitHub and GitLab both expose webhook support.
+All providers support webhooks. The names of events differ between them. Forgejo and
+Gitea ignore an unknown one, so Gitfleet reports it and creates no webhook.
 
 ## Safety Notes
 
