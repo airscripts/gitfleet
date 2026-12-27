@@ -47,6 +47,8 @@ Semantic Versioning.
 
 ### Fixed
 
+- `gitfleet auth logout` works for a profile without a saved token, such as one that takes
+  its token from the environment, instead of failing when the keyring has no entry.
 - Lists of organization members, teams, team members, SSH and GPG keys on GitHub, and of
   group members and variables on GitLab, hold every entry and not only the first page.
 - Raw `POST`, `PUT`, and `PATCH` requests that the provider answers without a body

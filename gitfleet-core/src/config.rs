@@ -890,23 +890,11 @@ fn store_token(profile: &str, token: &str) -> Result<(), ConfigError> {
 }
 
 fn delete_token(profile: &str) -> Result<(), ConfigError> {
-    let entry = keyring_entry(profile)?;
-
-    match entry.delete_credential() {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let message = error.to_string().to_ascii_lowercase();
-            if message.contains("no credential")
-                || message.contains("no entry")
-                || message.contains("not found")
-            {
-                Ok(())
-            } else {
-                Err(ConfigError::new(format!(
-                    "Failed to remove profile token securely: {error}"
-                )))
-            }
-        }
+    match keyring_entry(profile)?.delete_credential() {
+        Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
+        Err(error) => Err(ConfigError::new(format!(
+            "Failed to remove profile token securely: {error}"
+        ))),
     }
 }
 
