@@ -6,7 +6,7 @@ use dirs::home_dir;
 use crate::constants::{
     CREDENTIALS_FILE, DEFAULT_PROFILE_NAME, GITFLEET_CREDENTIAL_STORE_ENV, GITFLEET_FOLDER,
     GITFLEET_HOME_ENV, GITFLEET_PROFILE_ENV, GITFLEET_TEST_CREDENTIAL_STORE_ENV,
-    GITFLEET_TRUST_REPO_CONFIG_ENV, KEYRING_SERVICE,
+    GITFLEET_TRUST_REPO_CONFIG_ENV,
 };
 use crate::errors::ConfigError;
 use crate::file_lock::FileLock;
@@ -874,8 +874,8 @@ fn sync_keyring(previous: &CredentialsFile, desired: &CredentialsFile) -> Result
     Ok(())
 }
 
-fn keyring_entry(profile: &str) -> Result<keyring::Entry, ConfigError> {
-    keyring::Entry::new(KEYRING_SERVICE, profile)
+fn keyring_entry(profile: &str) -> Result<keyring_core::Entry, ConfigError> {
+    crate::keyring::entry(profile)
         .map_err(|e| ConfigError::new(format!("Failed to access the system credential store: {e}")))
 }
 
@@ -890,23 +890,11 @@ fn store_token(profile: &str, token: &str) -> Result<(), ConfigError> {
 }
 
 fn delete_token(profile: &str) -> Result<(), ConfigError> {
-    let entry = keyring_entry(profile)?;
-
-    match entry.delete_credential() {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let message = error.to_string().to_ascii_lowercase();
-            if message.contains("no credential")
-                || message.contains("no entry")
-                || message.contains("not found")
-            {
-                Ok(())
-            } else {
-                Err(ConfigError::new(format!(
-                    "Failed to remove profile token securely: {error}"
-                )))
-            }
-        }
+    match keyring_entry(profile)?.delete_credential() {
+        Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
+        Err(error) => Err(ConfigError::new(format!(
+            "Failed to remove profile token securely: {error}"
+        ))),
     }
 }
 

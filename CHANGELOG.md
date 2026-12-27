@@ -47,6 +47,8 @@ Semantic Versioning.
 
 ### Fixed
 
+- `gitfleet auth logout` works for a profile without a saved token, such as one that takes
+  its token from the environment, instead of failing when the keyring has no entry.
 - Lists of organization members, teams, team members, SSH and GPG keys on GitHub, and of
   group members and variables on GitLab, hold every entry and not only the first page.
 - Raw `POST`, `PUT`, and `PATCH` requests that the provider answers without a body
@@ -65,6 +67,10 @@ Semantic Versioning.
 
 ### Security
 
+- Update `zbus`, which Gitfleet uses on Linux to reach the system keyring. The version
+  before could be cut off from D-Bus by a message with an unknown field
+  ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)). Saved tokens
+  stay as they are.
 - Control characters in text from a provider, such as a title or an error message, are
   replaced before printing, so they cannot move the cursor, rename the window, or write
   to the clipboard of a terminal.
