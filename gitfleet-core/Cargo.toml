@@ -27,7 +27,7 @@ base64 = { workspace = true }
 async-trait = { workspace = true }
 
 dryoc = { version = "2.1", default-features = false }
-keyring = "4.1"
+keyring-core = "1"
 
 [dev-dependencies]
 serial_test = { workspace = true }
@@ -35,5 +35,12 @@ tempfile = "3"
 insta = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] }
+
 [target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1"
 windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem"] }
