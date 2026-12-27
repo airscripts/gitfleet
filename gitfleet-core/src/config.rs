@@ -6,7 +6,7 @@ use dirs::home_dir;
 use crate::constants::{
     CREDENTIALS_FILE, DEFAULT_PROFILE_NAME, GITFLEET_CREDENTIAL_STORE_ENV, GITFLEET_FOLDER,
     GITFLEET_HOME_ENV, GITFLEET_PROFILE_ENV, GITFLEET_TEST_CREDENTIAL_STORE_ENV,
-    GITFLEET_TRUST_REPO_CONFIG_ENV, KEYRING_SERVICE,
+    GITFLEET_TRUST_REPO_CONFIG_ENV,
 };
 use crate::errors::ConfigError;
 use crate::file_lock::FileLock;
@@ -874,8 +874,8 @@ fn sync_keyring(previous: &CredentialsFile, desired: &CredentialsFile) -> Result
     Ok(())
 }
 
-fn keyring_entry(profile: &str) -> Result<keyring::Entry, ConfigError> {
-    keyring::Entry::new(KEYRING_SERVICE, profile)
+fn keyring_entry(profile: &str) -> Result<keyring_core::Entry, ConfigError> {
+    crate::keyring::entry(profile)
         .map_err(|e| ConfigError::new(format!("Failed to access the system credential store: {e}")))
 }
 
