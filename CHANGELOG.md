@@ -72,8 +72,8 @@ Semantic Versioning.
   comments, reactions, runners, environments, webhooks, secrets, variables, members, teams,
   SSH and GPG keys, notifications, and gists or snippets; on GitHub also rulesets, security alerts,
   attestations, and codespaces; and on GitLab also wiki pages, protected tags, licenses,
-  issue templates, and the files of a folder. A list of more than 10,000 entries is an error
-  that points to `gitfleet api`.
+  issue templates, and the files of a folder. A list of more than 10,000 entries
+  or 100 pages is an error that points to `gitfleet api`.
 - `registry view` finds a package on GitLab also when many others have a similar name.
 - Raw `POST`, `PUT`, and `PATCH` requests that the provider answers without a body
   succeed instead of reporting a failure after the change was made.

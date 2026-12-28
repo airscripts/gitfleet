@@ -311,3 +311,40 @@ async fn the_lists_of_gitlab_are_read_to_their_end() {
 
     unset_tokens();
 }
+
+#[tokio::test]
+#[serial]
+async fn a_package_of_gitlab_is_found_behind_similar_names() {
+    let server = MockServer::start().await;
+    let endpoint = "/projects/o%2Fr/packages";
+    let package = |name: &str| json!([{"id": 1, "name": name, "package_type": "npm"}]);
+
+    Mock::given(method("GET"))
+        .and(path(endpoint))
+        .and(query_param_is_missing("page"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("x-next-page", "2")
+                .set_body_json(package("card-tools")),
+        )
+        .mount(&server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path(endpoint))
+        .and(query_param("page", "2"))
+        .and(query_param("package_name", "card"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(package("card")))
+        .mount(&server)
+        .await;
+
+    set_tokens();
+
+    let provider = GitLabProvider::with_base_url(&server.uri());
+    let ops = provider.registry_ops().expect("the operations");
+    let found = ops.get_package("o/r", "npm", "card").await;
+
+    unset_tokens();
+
+    assert_eq!(found.expect("the package")["name"], "card");
+}
