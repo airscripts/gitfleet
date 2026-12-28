@@ -852,7 +852,7 @@ dependencies = [
 
 [[package]]
 name = "gitfleet"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "assert_cmd",
  "async-trait",
@@ -872,7 +872,7 @@ dependencies = [
 
 [[package]]
 name = "gitfleet-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "apple-native-keyring-store",
  "async-trait",
@@ -904,7 +904,7 @@ dependencies = [
 
 [[package]]
 name = "gitfleet-providers"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
