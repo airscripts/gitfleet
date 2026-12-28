@@ -5,6 +5,8 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
 ### Added
 
 - Added Forgejo and Gitea as providers, with `codeberg.org` and `gitea.com` as
@@ -31,7 +33,6 @@ Semantic Versioning.
   or a host, so that a token variable is enough for GitLab, Forgejo, and Gitea.
 - The provider of the current folder is looked up in the profiles before the public
   hosts, and an unknown host says how to add a profile.
-
 - **Behavior change:** a command run in a folder whose `origin` is on another host than
   the active profile is refused between GitHub and GitLab too, and says how to switch or
   to name the repository with `--repo`.
