@@ -4415,6 +4415,15 @@ async fn test_gitlab_get_branch_protection() {
 async fn test_gitlab_protect_branch() {
     let server = MockServer::start().await;
 
+    Mock::given(method("GET"))
+        .and(path("/projects/org%2Frepo/protected_branches"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!([{"name": "release/*"}])),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
     Mock::given(method("POST"))
         .and(path("/projects/org%2Frepo/protected_branches"))
         .and(header("Authorization", "Bearer testtoken"))
@@ -4891,6 +4900,143 @@ async fn snapshot_gitlab_tag_protection_normalization() {
 
 #[tokio::test]
 #[serial]
+async fn test_gitlab_leaves_a_protected_branch_alone() {
+    let server = MockServer::start().await;
+
+    Mock::given(method("GET"))
+        .and(path("/projects/org%2Frepo/protected_branches"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!([{"name": "*"}, {"name": "main"}])),
+        )
+        .mount(&server)
+        .await;
+
+    setup_token();
+
+    let provider = GitLabProvider::with_base_url(&server.uri());
+    let ops = provider.policy_ops().unwrap();
+
+    let mut results = Vec::new();
+
+    for (project, branch) in [
+        ("org/repo", "main"),
+        ("org/repo", "dev"),
+        ("org/gone", "main"),
+    ] {
+        results.push(
+            ops.protect_branch(project, branch, serde_json::json!({}))
+                .await,
+        );
+    }
+
+    teardown_token();
+
+    let [exact, covered, unreadable] = results.try_into().unwrap();
+    let (exact, covered) = (exact.unwrap(), covered.unwrap());
+
+    assert_eq!(exact["name"], "main");
+    assert_eq!(covered["name"], "*");
+    assert_eq!(exact["changed"], false);
+    assert_eq!(covered["changed"], false);
+    assert!(unreadable.is_err());
+
+    let requests = server.received_requests().await.unwrap();
+
+    assert!(requests.iter().all(|request| request.method == "GET"));
+}
+
+fn protected_branch(name: &str, merge_level: u32) -> serde_json::Value {
+    serde_json::json!({
+        "name": name,
+        "push_access_levels": [{"access_level": 40, "user_id": null, "group_id": null}],
+        "merge_access_levels": [{"access_level": merge_level, "user_id": null, "group_id": null}],
+        "allow_force_push": false,
+        "code_owner_approval_required": false
+    })
+}
+
+async fn protect_beside(rule: serde_json::Value, pattern: &str) -> Result<String, String> {
+    let server = MockServer::start().await;
+
+    Mock::given(method("GET"))
+        .and(path("/projects/org%2Frepo/protected_branches"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([rule])))
+        .mount(&server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/projects/org%2Frepo/protected_branches"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({"name": "new"})))
+        .mount(&server)
+        .await;
+
+    setup_token();
+
+    let result = GitLabProvider::with_base_url(&server.uri())
+        .policy_ops()
+        .unwrap()
+        .protect_branch("org/repo", pattern, serde_json::json!({}))
+        .await;
+
+    teardown_token();
+
+    result
+        .map(|rule| rule["name"].as_str().unwrap().to_string())
+        .map_err(|error| error.to_string())
+}
+
+/// GitLab lets the weakest rule win, so a new pattern would open a branch with a stricter rule.
+#[tokio::test]
+#[serial]
+async fn test_gitlab_adds_no_pattern_beside_a_stricter_rule() {
+    let mut one_person = protected_branch("release/1", 40);
+    one_person["merge_access_levels"][0]["user_id"] = 5.into();
+
+    let mut owners = protected_branch("release/1", 40);
+    owners["unprotect_access_levels"] = serde_json::json!([{"access_level": 50}]);
+
+    let mut code_owners = protected_branch("release/1", 40);
+    code_owners["code_owner_approval_required"] = true.into();
+
+    for (rule, setting) in [
+        (protected_branch("release/1", 0), "who can merge"),
+        (protected_branch("release/1", 60), "who can merge"),
+        (one_person, "who can merge"),
+        (owners, "who can unprotect"),
+        (code_owners, "code owner approval"),
+        (serde_json::json!({"name": "release/1"}), "who can merge"),
+    ] {
+        for pattern in ["release/*", "rel*", "*1"] {
+            let error = protect_beside(rule.clone(), pattern).await.unwrap_err();
+
+            assert!(error.contains("'release/1'"), "{error}");
+            assert!(error.contains(setting), "{error}");
+            assert!(error.contains("Nothing was changed"), "{error}");
+        }
+
+        // Another branch.
+        assert_eq!(protect_beside(rule, "fix/*").await.unwrap(), "new");
+    }
+}
+
+/// Such as the rule that GitLab makes for the default branch of a new project.
+#[tokio::test]
+#[serial]
+async fn test_gitlab_adds_a_pattern_beside_a_rule_that_it_cannot_weaken() {
+    let mut developers = protected_branch("main", 30);
+    developers["allow_force_push"] = true.into();
+    developers["unprotect_access_levels"] = serde_json::json!([{"access_level": 40}]);
+
+    for rule in [protected_branch("main", 40), developers] {
+        for pattern in ["*", "m*"] {
+            assert_eq!(protect_beside(rule.clone(), pattern).await.unwrap(), "new");
+        }
+    }
+}
+
+#[tokio::test]
+#[serial]
 async fn a_redirect_to_another_server_gets_no_token() {
     setup_token();
 
@@ -4933,4 +5079,55 @@ async fn a_redirect_to_another_server_gets_no_token() {
     assert!(!has_token(second));
 
     teardown_token();
+}
+
+#[tokio::test]
+#[serial]
+async fn a_rule_is_found_past_the_first_page_and_only_with_a_token() {
+    let server = MockServer::start().await;
+    let endpoint = "/projects/org%2Frepo/protected_branches";
+
+    Mock::given(method("GET"))
+        .and(path(endpoint))
+        .and(query_param("page", "2"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!([{"name": "main"}])),
+        )
+        .mount(&server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path(endpoint))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("x-next-page", "2")
+                .set_body_json(serde_json::json!([{"name": "other"}])),
+        )
+        .mount(&server)
+        .await;
+
+    let provider = GitLabProvider::with_base_url(&server.uri());
+    let ops = provider.policy_ops().unwrap();
+
+    teardown_token();
+
+    // SAFETY: This test serializes process-environment mutation with `serial_test`.
+    unsafe { std::env::set_var("GITFLEET_PROFILE", "__gitfleet_integration_test__") };
+
+    let refused = ops
+        .protect_branch("org/repo", "main", serde_json::json!({}))
+        .await;
+
+    assert!(matches!(refused, Err(GitfleetError::TokenRequired(_))));
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    setup_token();
+
+    let rule = ops
+        .protect_branch("org/repo", "main", serde_json::json!({}))
+        .await;
+
+    teardown_token();
+
+    assert_eq!(rule.unwrap()["changed"], false);
 }

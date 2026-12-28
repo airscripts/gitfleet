@@ -38,6 +38,9 @@ before the title, because that is what makes a draft there.
 Merging changes is destructive to branch state and requires confirmation in
 human mode or `--yes` in automation.
 
+`change create` has a preview with `--dry-run`. `change merge` has none, because only the
+server can tell whether a change merges, and stops with exit code `3`.
+
 ## JSON/Automation Notes
 
 Use `--json` for review dashboards and release automation.

@@ -35,6 +35,8 @@ Completion generation is local and does not require a provider context.
 
 These commands are read-only unless the shell redirects output to a file.
 
+`completion mangen` writes a file, and has a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Completions are text output, not JSON API output.

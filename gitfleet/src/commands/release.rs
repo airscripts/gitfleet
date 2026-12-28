@@ -104,20 +104,14 @@ pub async fn run(cmd: ReleaseCommand, app: &App) -> Result<(), GitfleetError> {
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": format!("{repo_str} release {release}"),
-                    }));
-                } else {
-                    app.renderer().render_box(
-                        &format!("Would delete release {release} from {repo_str}"),
-                        "warning",
-                    );
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete release {release} from {repo_str}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

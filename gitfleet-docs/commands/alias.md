@@ -37,6 +37,8 @@ Aliases are local Gitfleet configuration and do not require a provider context.
 Alias names cannot shadow canonical Gitfleet commands. Alias arguments are
 forwarded without invoking a shell.
 
+Setting and deleting an alias have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Aliases are mainly interactive conveniences. Prefer canonical commands in CI.

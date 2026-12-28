@@ -35,6 +35,8 @@ Gitea.
 Marking notifications as read mutates notification state and requires
 confirmation or `--yes`.
 
+`inbox mark-read` has a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for notification dashboards.

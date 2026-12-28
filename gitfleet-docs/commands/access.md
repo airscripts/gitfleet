@@ -46,6 +46,8 @@ On GitLab, `--role` takes `guest`, `reporter`, `developer` (or `member`),
 Removing members is destructive and requires confirmation in human mode or
 `--yes` in automation.
 
+Invitations, removals, and new teams have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for inventory and audit scripts.

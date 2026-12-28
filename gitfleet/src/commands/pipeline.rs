@@ -127,20 +127,14 @@ pub async fn run(cmd: PipelineCommand, app: &App) -> Result<(), GitfleetError> {
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             if app.dry_run() {
-                let preview = serde_json::json!({
-                    "dry_run": true,
-                    "action": "cancel",
-                    "target": format!("{repo_str} run {run_id}"),
-                });
-
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&preview);
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would cancel pipeline run {run_id}"), "warning");
-                }
-
-                return Ok(());
+                app.preview(
+                    serde_json::json!({
+                        "dry_run": true,
+                        "action": "cancel",
+                        "target": format!("{repo_str} run {run_id}"),
+                    }),
+                    format!("Would cancel pipeline run {run_id}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

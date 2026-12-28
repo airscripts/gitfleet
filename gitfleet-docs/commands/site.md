@@ -34,6 +34,8 @@ as unsupported.
 Creating or deleting a site changes publication state. Deleting requires
 confirmation or `--yes`.
 
+Creating and deleting a site have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for publication audits.

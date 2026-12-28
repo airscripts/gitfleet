@@ -123,18 +123,14 @@ async fn run_org(cmd: OrgSubcommand, app: &App) -> Result<(), GitfleetError> {
 
         OrgSubcommand::Remove { org, username, yes } => {
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "remove",
                         "target": format!("{username} from {org}"),
-                    }));
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would remove {username} from {org}"), "warning");
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would remove {username} from {org}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

@@ -34,6 +34,8 @@ unsupported.
 
 Creating discussions mutates provider state.
 
+`discussion create` has a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for reporting or moderation tooling.

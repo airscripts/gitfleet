@@ -12,7 +12,7 @@ use gitfleet_core::constants::{
 use gitfleet_core::errors::{
     AuthError, GitfleetError, NotFoundError, RateLimitError, TokenRequiredError, UnprocessableError,
 };
-use reqwest::{Client, ClientBuilder, Method, RequestBuilder, Response};
+use reqwest::{Client, ClientBuilder, Method, Request, RequestBuilder, Response};
 
 const USER_AGENT: &str = concat!("gitfleet/", env!("CARGO_PKG_VERSION"));
 
@@ -32,6 +32,10 @@ pub async fn send_with_retries(
     method: &Method,
     request: impl Fn() -> Result<RequestBuilder, GitfleetError>,
 ) -> Result<Response, GitfleetError> {
+    if gitfleet_core::dry_run::is_on() {
+        guard_change(&build(&request()?)?)?;
+    }
+
     let mut attempt = 1;
 
     loop {
@@ -80,6 +84,48 @@ pub async fn send_with_retries(
         tokio::time::sleep(delay).await;
         attempt += 1;
     }
+}
+
+fn build(request: &RequestBuilder) -> Result<Request, GitfleetError> {
+    request
+        .try_clone()
+        .and_then(|request| request.build().ok())
+        .ok_or_else(|| GitfleetError::new("The request could not be checked for --dry-run."))
+}
+
+/// Lets only requests through that read. The address of a request can hold a secret in its query,
+/// so only its path is shown.
+fn guard_change(request: &Request) -> Result<(), GitfleetError> {
+    if is_read(request) {
+        return Ok(());
+    }
+
+    gitfleet_core::dry_run::guard(|| format!("{} {}", request.method(), request.url().path()))?;
+
+    Ok(())
+}
+
+fn is_read(request: &Request) -> bool {
+    if matches!(*request.method(), Method::GET | Method::HEAD) {
+        return true;
+    }
+
+    *request.method() == Method::POST
+        && matches!(request.url().path(), "/graphql" | "/api/graphql")
+        && request
+            .body()
+            .and_then(|body| body.as_bytes())
+            .is_some_and(is_graphql_query)
+}
+
+/// GraphQL also reads with POST. Whatever is not clearly a query counts as a change.
+fn is_graphql_query(body: &[u8]) -> bool {
+    let body: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    let document = body["query"].as_str().unwrap_or_default().trim_start();
+
+    (document.starts_with("query") || document.starts_with('{'))
+        && !document.contains("mutation")
+        && !document.contains("subscription")
 }
 
 pub fn validate_response_size(response: &Response) -> Result<(), GitfleetError> {
@@ -157,6 +203,55 @@ mod tests {
         }
 
         Response::from(builder.body(String::new()).unwrap())
+    }
+
+    #[test]
+    fn only_requests_that_read_pass_a_dry_run() {
+        let passes = |method: Method, path: &str, body: serde_json::Value| {
+            let request = Client::new()
+                .request(method, format!("https://git.example.com{path}"))
+                .json(&body)
+                .build()
+                .unwrap();
+
+            is_read(&request)
+        };
+
+        let query = |text: &str| serde_json::json!({ "query": text });
+
+        assert!(passes(Method::GET, "/repos", serde_json::Value::Null));
+        assert!(passes(Method::HEAD, "/repos", serde_json::Value::Null));
+        assert!(passes(
+            Method::POST,
+            "/graphql",
+            query("\n query($a: ID!) { a }")
+        ));
+        assert!(passes(
+            Method::POST,
+            "/api/graphql",
+            query("{ viewer { login } }")
+        ));
+
+        for method in [Method::POST, Method::PUT, Method::PATCH, Method::DELETE] {
+            assert!(!passes(method, "/repos", query("query { a }")));
+        }
+
+        for text in [
+            "mutation { a }",
+            "query A { a } mutation B { b }",
+            "fragment F on A { a } mutation { b }",
+            "",
+        ] {
+            assert!(!passes(Method::POST, "/graphql", query(text)), "{text}");
+        }
+
+        assert!(!passes(Method::PUT, "/graphql", query("query { a }")));
+        assert!(!passes(
+            Method::POST,
+            "/repos/graphql",
+            query("query { a }")
+        ));
+        assert!(!passes(Method::POST, "/graphql", serde_json::json!([])));
     }
 
     #[test]

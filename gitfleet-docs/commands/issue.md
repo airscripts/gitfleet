@@ -33,6 +33,8 @@ All providers support issue operations.
 
 Creating issues mutates provider state. Listing and viewing are read-only.
 
+`issue create` has a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for triage dashboards and import/export workflows.

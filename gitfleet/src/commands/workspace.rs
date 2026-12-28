@@ -32,6 +32,13 @@ pub async fn run(cmd: WorkspaceCommand, app: &App) -> Result<(), GitfleetError> 
                 .any(|workspace| workspace.name == name);
 
             if app.dry_run() {
+                gitfleet_core::workspace::parse(
+                    &name,
+                    &repos,
+                    app.provider_id(),
+                    app.provider_host(),
+                )?;
+
                 if app.renderer().is_json() {
                     app.renderer().write_result(&serde_json::json!({
                         "dry_run": true,
@@ -114,6 +121,8 @@ pub async fn run(cmd: WorkspaceCommand, app: &App) -> Result<(), GitfleetError> 
 
         WorkspaceCommand::Remove { name } => {
             if app.dry_run() {
+                gitfleet_core::workspace::get(&name)?;
+
                 if app.renderer().is_json() {
                     app.renderer().write_result(&serde_json::json!({
                         "dry_run": true,

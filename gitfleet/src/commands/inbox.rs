@@ -42,20 +42,14 @@ pub async fn run(cmd: InboxCommand, app: &App) -> Result<(), GitfleetError> {
             })?;
 
             if app.dry_run() {
-                let preview = serde_json::json!({
-                    "dry_run": true,
-                    "action": "mark-read",
-                    "target": "all notifications",
-                });
-
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&preview);
-                } else {
-                    app.renderer()
-                        .render_box("Would mark all notifications as read", "warning");
-                }
-
-                return Ok(());
+                app.preview(
+                    serde_json::json!({
+                        "dry_run": true,
+                        "action": "mark-read",
+                        "target": "all notifications",
+                    }),
+                    "Would mark all notifications as read",
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

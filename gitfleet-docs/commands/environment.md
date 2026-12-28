@@ -35,6 +35,8 @@ GitHub and GitLab both expose environment support.
 
 Deleting an environment is destructive and requires confirmation or `--yes`.
 
+Creating and deleting an environment have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for deployment inventory and environment audits.

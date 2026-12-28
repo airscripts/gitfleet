@@ -37,6 +37,8 @@ instead of emulating them through Git.
 Creating, editing, and deleting pages mutates documentation state. Delete
 requires confirmation or `--yes`.
 
+Creating, editing, and deleting a page have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for wiki inventory and migration.

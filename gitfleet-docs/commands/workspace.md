@@ -43,6 +43,8 @@ Use `--dry-run` before fleet mutations. `workspace archive` mutates repository
 state and requires confirmation or `--yes`. The question names the number of
 repositories and their servers.
 
+Defining, removing, and archiving a workspace have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for fleet reports and automation results. Each result names the

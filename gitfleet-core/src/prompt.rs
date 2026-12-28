@@ -20,7 +20,8 @@ pub fn confirm_destructive(
     mode: OutputMode,
     yes: bool,
 ) -> Result<(), GitfleetError> {
-    if yes {
+    // Nothing happens after the question during a dry run.
+    if yes || crate::dry_run::is_on() {
         return Ok(());
     }
 
@@ -49,7 +50,19 @@ pub fn confirm_destructive(
     }
 }
 
+fn guard_dry_run(message: &str) -> Result<(), GitfleetError> {
+    if !crate::dry_run::is_on() {
+        return Ok(());
+    }
+
+    Err(GitfleetError::new(format!(
+        "{message} (pass it as an argument, because a dry run does not ask)"
+    )))
+}
+
 pub fn prompt_text(message: &str) -> Result<String, GitfleetError> {
+    guard_dry_run(message)?;
+
     inquire::Text::new(message)
         .prompt()
         .map_err(|e| GitfleetError::new(format!("Prompt failed: {e}")))
@@ -80,7 +93,14 @@ pub fn hidden_value(
         return Ok(value);
     }
 
-    if std::io::stdin().is_terminal() {
+    let is_terminal = std::io::stdin().is_terminal();
+
+    // The preview does not show the value, so nobody has to type it, and no pipe has to end.
+    if crate::dry_run::is_on() && (is_terminal || from_input) {
+        return Ok("dry-run".to_string());
+    }
+
+    if is_terminal {
         guard_non_interactive(&format!("{message} (pass it through standard input)"), mode)?;
 
         return require_value(prompt_password(message)?, message);
@@ -121,6 +141,8 @@ pub fn prompt_text_with_placeholder(
     message: &str,
     placeholder: &str,
 ) -> Result<String, GitfleetError> {
+    guard_dry_run(message)?;
+
     inquire::Text::new(message)
         .with_placeholder(placeholder)
         .prompt()
@@ -128,6 +150,8 @@ pub fn prompt_text_with_placeholder(
 }
 
 pub fn prompt_confirm(message: &str) -> Result<bool, GitfleetError> {
+    guard_dry_run(message)?;
+
     inquire::Confirm::new(message)
         .with_default(false)
         .prompt()
@@ -135,6 +159,8 @@ pub fn prompt_confirm(message: &str) -> Result<bool, GitfleetError> {
 }
 
 pub fn prompt_select(message: &str, options: &[String]) -> Result<String, GitfleetError> {
+    guard_dry_run(message)?;
+
     guard_non_interactive("Selection requires interactive mode", OutputMode::Human)?;
     inquire::Select::new(message, options.to_vec())
         .prompt()
@@ -145,6 +171,8 @@ pub fn prompt_multi_select(
     message: &str,
     options: &[String],
 ) -> Result<Vec<String>, GitfleetError> {
+    guard_dry_run(message)?;
+
     guard_non_interactive("Selection requires interactive mode", OutputMode::Human)?;
     inquire::MultiSelect::new(message, options.to_vec())
         .prompt()

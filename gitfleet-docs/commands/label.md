@@ -63,6 +63,8 @@ description = "New feature or request."
 The built-in `github` and `gitfleet` templates are maintained as TOML assets in
 `gitfleet-core/templates/` and are compiled into the CLI.
 
+All commands that change labels have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for synchronization and audit reports. Real synchronization always

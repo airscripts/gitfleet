@@ -117,12 +117,40 @@ pub fn get_default_branch() -> Result<String, ConfigError> {
     Err(ConfigError::new("Failed to determine default branch."))
 }
 
+/// Git finds this out itself, but a dry run does not start it.
+fn ensure_free(url: &str, directory: Option<&str>) -> Result<(), ConfigError> {
+    let last = url.trim_end_matches('/').rsplit(['/', ':']).next();
+    let name = last.unwrap_or(url).trim_end_matches(".git");
+
+    let folder = std::path::Path::new(directory.unwrap_or(name));
+
+    let is_free = match std::fs::read_dir(folder) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(_) => !folder.exists(),
+    };
+
+    if is_free {
+        return Ok(());
+    }
+
+    Err(ConfigError::new(format!(
+        "'{}' exists already and is not an empty folder.",
+        folder.display()
+    )))
+}
+
 pub fn clone_repository(
     url: &str,
     depth: Option<u32>,
     directory: Option<&str>,
     remote_name: Option<&str>,
 ) -> Result<(), ConfigError> {
+    if crate::dry_run::is_on() {
+        ensure_free(url, directory)?;
+    }
+
+    crate::dry_run::guard(|| format!("git clone {url}"))?;
+
     let mut args = vec!["clone".to_string()];
 
     if let Some(d) = depth {
@@ -156,6 +184,8 @@ pub fn clone_repository(
 }
 
 pub fn checkout_branch(branch: &str) -> Result<(), ConfigError> {
+    crate::dry_run::guard(|| format!("git checkout {branch}"))?;
+
     let status = std::process::Command::new("git")
         .args(["checkout", branch])
         .status()

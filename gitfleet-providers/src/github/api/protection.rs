@@ -26,6 +26,20 @@ impl ProtectionApi {
         Ok(data)
     }
 
+    pub async fn existing_protection(
+        client: &ProviderClient,
+        repo: &str,
+        branch: &str,
+    ) -> Result<Option<serde_json::Value>, GitfleetError> {
+        let endpoint = format!(
+            "/repos/{repo}/branches/{}/protection",
+            urlencoding::encode(branch)
+        );
+
+        client.read_unless(&endpoint, "Branch not protected").await
+    }
+
+    /// Replaces the whole protection of the branch.
     pub async fn protect_branch(
         client: &ProviderClient,
         repo: &str,

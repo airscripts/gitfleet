@@ -203,18 +203,14 @@ pub async fn run(cmd: MilestoneCmdCommand, app: &App) -> Result<(), GitfleetErro
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
 
             if app.dry_run() {
-                if app.renderer().is_json() {
-                    app.renderer().write_result(&serde_json::json!({
+                app.preview(
+                    serde_json::json!({
                         "dry_run": true,
                         "action": "delete",
                         "target": format!("milestone {number}"),
-                    }));
-                } else {
-                    app.renderer()
-                        .render_box(&format!("Would delete milestone {number}"), "warning");
-                }
-
-                return Ok(());
+                    }),
+                    format!("Would delete milestone {number}"),
+                );
             }
 
             gitfleet_core::prompt::confirm_destructive(

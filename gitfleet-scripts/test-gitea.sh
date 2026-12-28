@@ -384,6 +384,52 @@ add_runner() {
         "$host/api/actions/runner.v1.RunnerService/Register"
 }
 
+# Previews of commands that would each leave something behind.
+check_dry_run() {
+    local kind
+
+    echo "never-shown-value" > "$work/value"
+    check "an issue is previewed" \
+        '.dry_run and .target == "gf/rest issue Broken" and (.change | endswith("/repos/gf/rest/issues"))' \
+        issue create Broken --repo gf/rest --dry-run
+    check "a label is previewed" '.dry_run' label create new --repo gf/rest --dry-run
+    check "a repository is previewed" '.dry_run' repo create previewed --dry-run
+    check "a webhook is previewed without its path" \
+        '.dry_run and .options.url == "http://127.0.0.1:9"' \
+        webhook create --url http://127.0.0.1:9/hook --events push --repo gf/rest --dry-run
+    check "a wiki page is previewed" '.dry_run' \
+        wiki create --title Home --content Text --repo gf/rest --dry-run
+    check "a branch rule is previewed" '.dry_run' \
+        policy branch-protection set main --repo gf/rest --dry-run
+    check "a tag rule is previewed" '.dry_run' \
+        policy tag-protection create 'v*' --repo gf/rest --dry-run
+
+    for kind in secret variable; do
+        input="$work/value"
+        check "a $kind is previewed without its value" \
+            '.dry_run and (tostring | contains("never-shown") | not)' \
+            "$kind" set KEY --stdin --repo gf/rest --dry-run
+        input=/dev/null
+        check "no $kind was made" '.total_count == 0' "$kind" list --repo gf/rest
+    done
+
+    check "a raw request is previewed without values" \
+        '.endpoint == "/user/repos?a=[hidden]" and .body == {"name": "[hidden]"}' \
+        api post --endpoint '/user/repos?a=never-shown' --body '{"name":"never-shown"}' --dry-run
+    refuse "a missing wiki page has no preview" "not found" \
+        wiki delete Missing --repo gf/rest --yes --dry-run
+    refuse "what the server lacks has no preview" "does not support" \
+        environment delete live --repo gf/rest --yes --dry-run
+    refuse "a merge has no preview" "has no preview" change merge 1 --repo gf/rest --yes --dry-run
+    check "no issue was made" '.total_count == 0' issue list --repo gf/rest
+    check "no label was made" 'all(.[]; .name != "new")' label list --repo gf/rest
+    check "no webhook was made" 'length == 0' webhook list --repo gf/rest
+    check "no wiki page was made" 'length == 0' wiki list --repo gf/rest
+    check "no tag rule was made" 'length == 0' policy tag-protection list --repo gf/rest
+    refuse "no branch rule was made" "not found" policy branch-protection get main --repo gf/rest
+    refuse "no repository was made" "not found" repo view gf/previewed
+}
+
 check_pipelines() {
     local flavor="$1" workflow
 
@@ -567,6 +613,20 @@ check_rules() {
         policy branch-protection delete 'release/*' --repo gf/rest --yes
     refuse "a rule is gone" "not found" policy branch-protection get release/1 --repo gf/rest
 
+    check "one branch is protected" '.rule_name == "release/1"' \
+        policy branch-protection set release/1 --repo gf/rest
+    check "a pattern beside it is allowed" '.note | contains("older rule")' \
+        policy branch-protection set 'rel*' --repo gf/rest
+    check "the rule of the branch stays in effect" \
+        '.effective_branch_protection_name == "release/1"' \
+        api get --endpoint /repos/gf/rest/branches/release%2F1
+    check "a protected branch is shown in a dry run" '.dry_run and .changed == false' \
+        policy branch-protection set release/1 --repo gf/rest --dry-run
+    check "the pattern is deleted" '.' \
+        policy branch-protection delete 'rel*' --repo gf/rest --yes
+    check "the rule of the branch is deleted" '.' \
+        policy branch-protection delete release/1 --repo gf/rest --yes
+
     check "a tag is protected" '.pattern == "v*"' \
         policy tag-protection create 'v*' --repo gf/rest
     rule="$("$gitfleet" policy tag-protection list --repo gf/rest --json | jq -r '.[0].identifier')"
@@ -667,6 +727,7 @@ check_rest() {
 
     "$gitfleet" repo create rest --initialize --json > /dev/null
 
+    check_dry_run
     check_pipelines "$flavor"
     check_secrets "$flavor"
     check_webhooks

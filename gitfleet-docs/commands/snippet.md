@@ -35,6 +35,8 @@ GitHub and GitLab both expose snippet capability.
 Creating and deleting snippets mutates provider state. Delete requires
 confirmation or `--yes`.
 
+Creating and deleting a snippet have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for snippet inventory and migration.

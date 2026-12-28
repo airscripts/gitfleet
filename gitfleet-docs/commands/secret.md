@@ -41,6 +41,8 @@ unsupported; use [variable](./variable.md) for GitLab CI/CD variables.
 Setting and deleting secrets mutates sensitive automation configuration. Delete
 requires confirmation or `--yes`.
 
+Setting and deleting a secret have a preview with `--dry-run`, which never shows the value.
+
 ## JSON/Automation Notes
 
 Avoid printing secret values in logs. Use `--json` for metadata, not secret

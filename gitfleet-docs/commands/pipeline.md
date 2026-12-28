@@ -43,6 +43,8 @@ All providers support pipeline operations. Forgejo has no list of definitions, s
 Triggering, canceling, and rerunning pipelines mutate CI/CD state. Canceling
 requires confirmation or `--yes`.
 
+Triggering, canceling, and rerunning have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for status checks, release gates, and deployment automation.

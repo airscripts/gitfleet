@@ -17,5 +17,5 @@ Options:
       --debug          
       --theme <THEME>  [default: auto]
       --yes            
-      --dry-run        
+      --dry-run        Show what would change and change nothing. Commands without a preview stop with exit code 3.
   -h, --help           Print help

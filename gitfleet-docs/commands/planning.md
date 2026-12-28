@@ -43,6 +43,8 @@ where the active provider exposes a compatible project API.
 Deleting milestones or projects is destructive and requires confirmation or
 `--yes`.
 
+All changes to milestones and projects have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` for planning reports and release dashboards.

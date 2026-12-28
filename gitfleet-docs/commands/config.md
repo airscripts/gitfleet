@@ -37,6 +37,8 @@ context.
 Unsetting a key changes local behavior. Review profile and environment
 resolution in [../configuration.md](../configuration.md).
 
+Setting and unsetting a key have a preview with `--dry-run`.
+
 ## JSON/Automation Notes
 
 Use `--json` when a script needs to parse configuration values.
