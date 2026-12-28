@@ -13,13 +13,7 @@ impl RunnersApi {
     ) -> Result<Vec<RunnerSummary>, GitfleetError> {
         let endpoint = format!("{}?per_page=100", repo_path(repo, &["actions", "runners"]));
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list runners: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         let runners = data
             .get("runners")

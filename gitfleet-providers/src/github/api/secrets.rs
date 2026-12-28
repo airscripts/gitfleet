@@ -16,13 +16,7 @@ impl SecretsApi {
 
         let endpoint = repo_path(&full, &["actions", "secrets"]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: SecretListResponse<RepoSecret> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list repo secrets: {e}")))?;
+        let data: SecretListResponse<RepoSecret> = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }

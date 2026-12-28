@@ -113,6 +113,36 @@ pub(crate) async fn parse_json<T: serde::de::DeserializeOwned>(
         .map_err(|error| GitfleetError::new(format!("Failed to parse provider response: {error}")))
 }
 
+/// Adds the entries of a page to the pages before it, and says how many it has.
+pub(crate) fn add_page(
+    whole: &mut Option<serde_json::Value>,
+    mut page: serde_json::Value,
+) -> usize {
+    let count = list_in(&mut page).map_or(0, |list| list.len());
+
+    match whole.as_mut() {
+        None => *whole = Some(page),
+
+        Some(whole) => {
+            if let (Some(all), Some(more)) = (list_in(whole), list_in(&mut page)) {
+                all.append(more);
+            }
+        }
+    }
+
+    count
+}
+
+fn list_in(answer: &mut serde_json::Value) -> Option<&mut Vec<serde_json::Value>> {
+    match answer {
+        serde_json::Value::Array(list) => Some(list),
+        serde_json::Value::Object(fields) => {
+            fields.values_mut().find_map(|field| field.as_array_mut())
+        }
+        _ => None,
+    }
+}
+
 /// Parses the answer to a change. A provider may answer a successful change with no body
 /// at all, and reporting that as a failure invites a second run of a change that worked.
 pub(crate) async fn parse_json_or_done(

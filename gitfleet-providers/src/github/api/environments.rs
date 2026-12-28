@@ -16,13 +16,7 @@ impl EnvironmentsApi {
 
         let endpoint = repo_path(&full, &["environments"]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: EnvironmentListResponse = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list environments: {e}")))?;
+        let data: EnvironmentListResponse = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }

@@ -18,19 +18,11 @@ impl TemplatesApi {
 
         let endpoint = format!("/projects/{encoded}/templates/issues");
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await;
-
-        let response = match response {
-            Ok(response) => response,
+        let data: Vec<serde_json::Value> = match client.get_all_token_required(&endpoint).await {
+            Ok(data) => data,
             Err(GitfleetError::NotFound(_)) => return Ok(vec![]),
             Err(error) => return Err(error),
         };
-
-        let data: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list issue templates: {e}")))?;
 
         Ok(data
             .iter()

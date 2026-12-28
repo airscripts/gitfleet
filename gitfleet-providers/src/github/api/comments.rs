@@ -14,13 +14,7 @@ impl CommentsApi {
     ) -> Result<Vec<CommentSummary>, GitfleetError> {
         let endpoint = repo_path(repo, &["issues", &issue_number.to_string(), "comments"]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let raw: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to parse issue comments: {e}")))?;
+        let raw: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(raw
             .iter()
@@ -99,13 +93,7 @@ impl CommentsApi {
     ) -> Result<Vec<CommentSummary>, GitfleetError> {
         let endpoint = repo_path(repo, &["pulls", &pr_number.to_string(), "comments"]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let raw: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to parse PR comments: {e}")))?;
+        let raw: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(raw
             .iter()

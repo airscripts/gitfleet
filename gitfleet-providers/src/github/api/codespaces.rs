@@ -36,13 +36,7 @@ impl CodespacesApi {
     ) -> Result<Vec<CodespaceSummary>, GitfleetError> {
         let endpoint = repo_path(repo, &["codespaces"]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let raw: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list codespaces: {e}")))?;
+        let raw: serde_json::Value = client.get_whole(&endpoint).await?;
 
         let items = raw
             .get("codespaces")

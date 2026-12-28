@@ -18,13 +18,7 @@ impl WikisApi {
 
         let endpoint = format!("/projects/{encoded}/wikis");
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list wiki pages: {e}")))?;
+        let data: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(data
             .iter()

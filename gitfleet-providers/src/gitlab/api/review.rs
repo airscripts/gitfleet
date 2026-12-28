@@ -19,13 +19,7 @@ impl ReviewApi {
 
         let endpoint = format!("/projects/{encoded}/issues/{issue_iid}/award_emoji");
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list award emojis: {e}")))?;
+        let data: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(data.iter().map(normalize_reaction).collect())
     }
