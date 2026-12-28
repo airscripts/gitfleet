@@ -282,6 +282,12 @@ impl ProviderClient {
         &self,
         endpoint: &str,
     ) -> Result<Vec<T>, GitfleetError> {
+        self.require_token()?;
+
+        self.get_paginated(endpoint, None, None).await
+    }
+
+    fn require_token(&self) -> Result<(), GitfleetError> {
         if self.effective_optional_token(None).is_none() {
             return Err(GitfleetError::from(TokenRequiredError::new(
                 "This operation requires a token with appropriate scopes.",
@@ -289,7 +295,26 @@ impl ProviderClient {
             )));
         }
 
-        self.get_paginated(endpoint, None, None).await
+        Ok(())
+    }
+
+    /// Reads every page of an answer that has one list, either by itself or in an object with a
+    /// count. The rest of that object comes from the first page.
+    pub async fn get_whole<T: serde::de::DeserializeOwned>(
+        &self,
+        endpoint: &str,
+    ) -> Result<T, GitfleetError> {
+        self.require_token()?;
+
+        let mut whole = None;
+
+        self.read_pages(endpoint, None, None, |page: serde_json::Value| {
+            crate::add_page(&mut whole, page)
+        })
+        .await?;
+
+        serde_json::from_value(whole.unwrap_or_default())
+            .map_err(|e| GitfleetError::new(format!("Failed to parse paginated response: {e}")))
     }
 
     pub async fn get_paginated<T: serde::de::DeserializeOwned>(
@@ -298,21 +323,41 @@ impl ProviderClient {
         token: Option<&str>,
         host: Option<&str>,
     ) -> Result<Vec<T>, GitfleetError> {
+        let mut all_items = Vec::new();
+
+        self.read_pages(endpoint, token, host, |mut page: Vec<T>| {
+            let count = page.len();
+
+            all_items.append(&mut page);
+
+            Ok(count)
+        })
+        .await?;
+
+        Ok(all_items)
+    }
+
+    /// Hands each page to `take`, which says how many entries it has.
+    async fn read_pages<P: serde::de::DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        token: Option<&str>,
+        host: Option<&str>,
+        mut take: impl FnMut(P) -> Result<usize, GitfleetError>,
+    ) -> Result<(), GitfleetError> {
         let effective_token = self.effective_optional_token(token);
 
         let base = self.api_base_url(host);
         let endpoint = with_default_per_page(endpoint);
         let mut url = format!("{base}{endpoint}");
 
-        let mut all_items: Vec<T> = Vec::new();
+        let mut items = 0_usize;
         let mut pages = 0;
 
         loop {
             pages += 1;
             if pages > MAX_PAGINATION_PAGES {
-                return Err(GitfleetError::new(
-                    "Pagination exceeded the configured page limit.",
-                ));
+                return Err(crate::too_many_entries());
             }
 
             let response = self
@@ -332,17 +377,15 @@ impl ProviderClient {
                 .and_then(|v| v.to_str().ok())
                 .map(|s| s.to_string());
 
-            let items: Vec<T> = crate::parse_json(response).await.map_err(|e| {
+            let page: P = crate::parse_json(response).await.map_err(|e| {
                 GitfleetError::new(format!("Failed to parse paginated response: {e}"))
             })?;
 
-            if all_items.len().saturating_add(items.len()) > MAX_PAGINATION_ITEMS {
-                return Err(GitfleetError::new(
-                    "Pagination exceeded the configured item limit.",
-                ));
-            }
+            items = items.saturating_add(take(page)?);
 
-            all_items.extend(items);
+            if items > MAX_PAGINATION_ITEMS {
+                return Err(crate::too_many_entries());
+            }
 
             match link_header {
                 Some(link_header) => match parse_next_link(&link_header)? {
@@ -354,7 +397,7 @@ impl ProviderClient {
             }
         }
 
-        Ok(all_items)
+        Ok(())
     }
 
     pub fn is_ok(&self, status: u16) -> bool {

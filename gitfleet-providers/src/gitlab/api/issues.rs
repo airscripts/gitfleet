@@ -176,13 +176,7 @@ impl IssuesApi {
 
         let endpoint = format!("/projects/{encoded}/issues/{iid}/notes?per_page=100");
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list issue comments: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }

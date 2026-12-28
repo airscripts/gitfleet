@@ -16,13 +16,7 @@ impl VariablesApi {
 
         let endpoint = repo_path(&full, &["actions", "variables"]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: VariableListResponse<RepoVariable> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list repo variables: {e}")))?;
+        let data: VariableListResponse<RepoVariable> = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }

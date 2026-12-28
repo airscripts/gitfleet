@@ -21,13 +21,7 @@ impl EnvironmentsApi {
         let encoded = encode_path(&full);
         let endpoint = format!("/projects/{encoded}/environments");
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list environments: {e}")))?;
+        let data: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(normalize_environments(&data))
     }

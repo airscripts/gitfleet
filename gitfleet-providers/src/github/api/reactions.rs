@@ -14,19 +14,7 @@ impl ReactionsApi {
     ) -> Result<Vec<ReactionSummary>, GitfleetError> {
         let endpoint = repo_path(repo, &["issues", &issue_number.to_string(), "reactions"]);
 
-        let response = client
-            .request_token_required(
-                reqwest::Method::GET,
-                &endpoint,
-                None,
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
-            .await?;
-
-        let raw: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list reactions: {e}")))?;
+        let raw: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(raw.iter().map(normalize_reaction).collect())
     }
@@ -41,13 +29,7 @@ impl ReactionsApi {
 
         let payload = serde_json::json!({ "content": content });
         let response = client
-            .request_token_required(
-                reqwest::Method::POST,
-                &endpoint,
-                Some(payload),
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
+            .request_token_required(reqwest::Method::POST, &endpoint, Some(payload), None, None)
             .await?;
 
         let raw: serde_json::Value = crate::parse_json(response)
@@ -74,13 +56,7 @@ impl ReactionsApi {
         );
 
         client
-            .request_token_required(
-                reqwest::Method::DELETE,
-                &endpoint,
-                None,
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
+            .request_token_required(reqwest::Method::DELETE, &endpoint, None, None, None)
             .await?;
 
         Ok(())
@@ -96,19 +72,7 @@ impl ReactionsApi {
             &["issues", "comments", &comment_id.to_string(), "reactions"],
         );
 
-        let response = client
-            .request_token_required(
-                reqwest::Method::GET,
-                &endpoint,
-                None,
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
-            .await?;
-
-        let raw: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list comment reactions: {e}")))?;
+        let raw: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(raw.iter().map(normalize_reaction).collect())
     }
@@ -127,13 +91,7 @@ impl ReactionsApi {
         let payload = serde_json::json!({ "content": content });
 
         let response = client
-            .request_token_required(
-                reqwest::Method::POST,
-                &endpoint,
-                Some(payload),
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
+            .request_token_required(reqwest::Method::POST, &endpoint, Some(payload), None, None)
             .await?;
 
         let raw: serde_json::Value = crate::parse_json(response)
@@ -161,13 +119,7 @@ impl ReactionsApi {
         );
 
         client
-            .request_token_required(
-                reqwest::Method::DELETE,
-                &endpoint,
-                None,
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
+            .request_token_required(reqwest::Method::DELETE, &endpoint, None, None, None)
             .await?;
 
         Ok(())

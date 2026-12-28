@@ -13,13 +13,7 @@ impl StatusApi {
     ) -> Result<serde_json::Value, GitfleetError> {
         let endpoint = repo_path(repo, &["commits", r#ref, "status"]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to get combined status: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }
@@ -31,13 +25,7 @@ impl StatusApi {
     ) -> Result<serde_json::Value, GitfleetError> {
         let endpoint = repo_path(repo, &["statuses", r#ref]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list statuses: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }

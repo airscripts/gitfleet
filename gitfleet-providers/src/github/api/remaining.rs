@@ -248,13 +248,7 @@ impl AdvisoriesApi {
             endpoint.push_str(&format!("?state={}", urlencoding::encode(s)));
         }
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list advisories: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }
@@ -296,13 +290,7 @@ impl AdvisoriesApi {
             endpoint.push_str(&format!("?state={}", urlencoding::encode(s)));
         }
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list CodeQL alerts: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }
@@ -318,13 +306,7 @@ impl AdvisoriesApi {
             endpoint.push_str(&format!("?state={}", urlencoding::encode(s)));
         }
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response).await.map_err(|e| {
-            GitfleetError::new(format!("Failed to list secret scanning alerts: {e}"))
-        })?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }
@@ -358,13 +340,7 @@ impl AttestationsApi {
     ) -> Result<serde_json::Value, GitfleetError> {
         let endpoint = repo_path(repo, &["attestations", subject_digest]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list attestations: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }

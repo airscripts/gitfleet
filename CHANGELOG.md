@@ -39,7 +39,7 @@ Semantic Versioning.
   or needs `--yes` in scripts.
 - **Behavior change:** an unknown `--role` for GitLab is an error that lists the roles,
   instead of granting the developer role.
-- **Behavior change:** `gitfleet variable list` and `get` leave out the value of a masked
+- **Behavior change:** `gitfleet variable list` leaves out the value of a masked
   or hidden GitLab variable.
 - `gitfleet-scripts/clean.sh` shows what it removes and asks first, or needs `--yes`.
 - A release is built only from a tag of the form `vX.Y.Z` or `vX.Y.Z-rc.N` whose commit
@@ -68,8 +68,13 @@ Semantic Versioning.
   target. Those of raw requests no longer show the values in the body and the query.
 - `gitfleet auth logout` works for a profile without a saved token, such as one that takes
   its token from the environment, instead of failing when the keyring has no entry.
-- Lists of organization members, teams, team members, SSH and GPG keys on GitHub, and of
-  group members and variables on GitLab, hold every entry and not only the first page.
+- Lists without `--limit` hold every entry and not only the first page: on GitHub and GitLab
+  comments, reactions, runners, environments, webhooks, secrets, variables, members, teams,
+  SSH and GPG keys, notifications, and gists or snippets; on GitHub also rulesets, security alerts,
+  attestations, and codespaces; and on GitLab also wiki pages, protected tags, licenses,
+  issue templates, and the files of a folder. A list of more than 10,000 entries
+  or 100 pages is an error that points to `gitfleet api`.
+- `registry view` finds a package on GitLab also when many others have a similar name.
 - Raw `POST`, `PUT`, and `PATCH` requests that the provider answers without a body
   succeed instead of reporting a failure after the change was made.
 - A token saved in the credentials file is kept when the store changes to the system

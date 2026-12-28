@@ -13,13 +13,7 @@ impl GovernanceApi {
     ) -> Result<serde_json::Value, GitfleetError> {
         let endpoint = repo_path(repo, &["rulesets"]);
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list rulesets: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }

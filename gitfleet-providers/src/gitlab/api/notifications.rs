@@ -126,13 +126,8 @@ async fn fetch_todos(
     }
 
     let endpoint = format!("/todos?{}", params.join("&"));
-    let response = client
-        .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-        .await?;
 
-    crate::parse_json(response)
-        .await
-        .map_err(|e| GitfleetError::new(format!("Failed to list todos: {e}")))
+    client.get_all_token_required(&endpoint).await
 }
 
 #[cfg(test)]

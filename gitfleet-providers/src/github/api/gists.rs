@@ -35,13 +35,7 @@ impl GistsApi {
     ) -> Result<Vec<GistSummary>, GitfleetError> {
         let endpoint = format!("/users/{}/gists?per_page=100", encode_segment(owner));
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let raw: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list gists: {e}")))?;
+        let raw: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(raw.iter().map(normalize_gist).collect())
     }

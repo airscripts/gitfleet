@@ -72,13 +72,7 @@ impl PackagesApi {
             endpoint.push_str(&format!("&package_type={}", encode_segment(pt)));
         }
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let raw: Vec<serde_json::Value> = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list packages: {e}")))?;
+        let raw: Vec<serde_json::Value> = client.get_all_token_required(&endpoint).await?;
 
         Ok(raw.iter().map(normalize_package).collect())
     }

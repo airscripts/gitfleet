@@ -17,13 +17,7 @@ impl ChecksApi {
             endpoint = repo_path(repo, &["commits", r, "check-suites"]);
         }
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list check suites: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }
@@ -38,13 +32,7 @@ impl ChecksApi {
             None => repo_path(repo, &["check-runs"]),
         };
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response)
-            .await
-            .map_err(|e| GitfleetError::new(format!("Failed to list check runs: {e}")))?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }
@@ -77,13 +65,7 @@ impl ChecksApi {
             &["check-runs", &check_run_id.to_string(), "annotations"],
         );
 
-        let response = client
-            .request_token_required(reqwest::Method::GET, &endpoint, None, None, None)
-            .await?;
-
-        let data: serde_json::Value = crate::parse_json(response).await.map_err(|e| {
-            GitfleetError::new(format!("Failed to list check run annotations: {e}"))
-        })?;
+        let data: serde_json::Value = client.get_whole(&endpoint).await?;
 
         Ok(data)
     }
