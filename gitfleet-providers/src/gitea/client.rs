@@ -141,9 +141,7 @@ impl ProviderClient {
             let has_more = page.has_more(all_items.len() + page.items.len());
 
             if all_items.len().saturating_add(page.items.len()) > MAX_PAGINATION_ITEMS {
-                return Err(GitfleetError::new(
-                    "Pagination exceeded the configured item limit.",
-                ));
+                return Err(crate::too_many_entries());
             }
 
             all_items.extend(page.items);
@@ -153,9 +151,7 @@ impl ProviderClient {
             }
         }
 
-        Err(GitfleetError::new(
-            "Pagination exceeded the configured page limit.",
-        ))
+        Err(crate::too_many_entries())
     }
 
     /// Returns page `page` of `limit` entries, also when the server allows only smaller pages.

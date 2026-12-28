@@ -29,13 +29,7 @@ impl ReactionsApi {
 
         let payload = serde_json::json!({ "content": content });
         let response = client
-            .request_token_required(
-                reqwest::Method::POST,
-                &endpoint,
-                Some(payload),
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
+            .request_token_required(reqwest::Method::POST, &endpoint, Some(payload), None, None)
             .await?;
 
         let raw: serde_json::Value = crate::parse_json(response)
@@ -62,13 +56,7 @@ impl ReactionsApi {
         );
 
         client
-            .request_token_required(
-                reqwest::Method::DELETE,
-                &endpoint,
-                None,
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
+            .request_token_required(reqwest::Method::DELETE, &endpoint, None, None, None)
             .await?;
 
         Ok(())
@@ -103,13 +91,7 @@ impl ReactionsApi {
         let payload = serde_json::json!({ "content": content });
 
         let response = client
-            .request_token_required(
-                reqwest::Method::POST,
-                &endpoint,
-                Some(payload),
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
+            .request_token_required(reqwest::Method::POST, &endpoint, Some(payload), None, None)
             .await?;
 
         let raw: serde_json::Value = crate::parse_json(response)
@@ -137,13 +119,7 @@ impl ReactionsApi {
         );
 
         client
-            .request_token_required(
-                reqwest::Method::DELETE,
-                &endpoint,
-                None,
-                None,
-                Some("application/vnd.github.squirrel-girl-preview+json"),
-            )
+            .request_token_required(reqwest::Method::DELETE, &endpoint, None, None, None)
             .await?;
 
         Ok(())

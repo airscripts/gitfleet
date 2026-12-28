@@ -155,6 +155,13 @@ async fn the_lists_of_github_are_read_to_their_end() {
         advisory_ops.list_secret_scanning_alerts("o/r", None)
     );
 
+    reads_both_pages!(
+        GitHubProvider,
+        "/notifications",
+        none,
+        notification_ops.list_notifications(false, false, None)
+    );
+
     unset_tokens();
 }
 
@@ -287,6 +294,19 @@ async fn the_lists_of_gitlab_are_read_to_their_end() {
         "/user/gpg_keys",
         none,
         identity_ops.list_gpg_keys()
+    );
+
+    reads_both_pages!(
+        GitLabProvider,
+        "/todos",
+        none,
+        notification_ops.list_notifications(false, false, None)
+    );
+    reads_both_pages!(
+        GitLabProvider,
+        "/templates/licenses",
+        none,
+        license_ops.list_licenses()
     );
 
     unset_tokens();

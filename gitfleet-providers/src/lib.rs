@@ -1,6 +1,8 @@
 use base64::Engine;
 
-use gitfleet_core::constants::MAX_HTTP_RESPONSE_BYTES;
+use gitfleet_core::constants::{
+    MAX_HTTP_RESPONSE_BYTES, MAX_PAGINATION_ITEMS, MAX_PAGINATION_PAGES,
+};
 use gitfleet_core::errors::GitfleetError;
 
 pub mod gitea;
@@ -113,24 +115,36 @@ pub(crate) async fn parse_json<T: serde::de::DeserializeOwned>(
         .map_err(|error| GitfleetError::new(format!("Failed to parse provider response: {error}")))
 }
 
+/// The most that a list reads. More would take very long, and use up the requests of an hour.
+pub(crate) fn too_many_entries() -> GitfleetError {
+    GitfleetError::new(format!(
+        "This list has more than {MAX_PAGINATION_ITEMS} entries or {MAX_PAGINATION_PAGES} pages. \
+         Read it page by page with gitfleet api."
+    ))
+}
+
 /// Adds the entries of a page to the pages before it, and says how many it has.
 pub(crate) fn add_page(
     whole: &mut Option<serde_json::Value>,
     mut page: serde_json::Value,
-) -> usize {
+) -> Result<usize, GitfleetError> {
     let count = list_in(&mut page).map_or(0, |list| list.len());
 
     match whole.as_mut() {
         None => *whole = Some(page),
 
-        Some(whole) => {
-            if let (Some(all), Some(more)) = (list_in(whole), list_in(&mut page)) {
-                all.append(more);
+        Some(whole) => match (list_in(whole), list_in(&mut page)) {
+            (Some(all), Some(more)) => all.append(more),
+            (None, Some(_)) => {
+                return Err(GitfleetError::new(
+                    "The pages of this list do not fit together.",
+                ));
             }
-        }
+            _ => {}
+        },
     }
 
-    count
+    Ok(count)
 }
 
 fn list_in(answer: &mut serde_json::Value) -> Option<&mut Vec<serde_json::Value>> {
@@ -243,7 +257,33 @@ async fn read_response_bytes(mut response: reqwest::Response) -> Result<Vec<u8>,
 
 #[cfg(test)]
 mod tests {
-    use super::{validate_graphql_response, validate_relative_endpoint};
+    use serde_json::json;
+
+    use super::{add_page, validate_graphql_response, validate_relative_endpoint};
+
+    #[test]
+    fn pages_become_one_list_in_their_order() {
+        let mut whole = None;
+
+        for page in [
+            json!({"total_count": 3, "runners": [1, 2]}),
+            json!({"runners": []}),
+            json!({"runners": [3]}),
+        ] {
+            add_page(&mut whole, page).unwrap();
+        }
+
+        assert_eq!(whole, Some(json!({"total_count": 3, "runners": [1, 2, 3]})));
+    }
+
+    #[test]
+    fn entries_without_a_place_are_an_error() {
+        let mut whole = None;
+
+        add_page(&mut whole, json!({"runners": null})).unwrap();
+
+        assert!(add_page(&mut whole, json!({"runners": [1]})).is_err());
+    }
 
     #[test]
     fn test_validate_relative_endpoint_accepts_provider_paths() {

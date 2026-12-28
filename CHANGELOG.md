@@ -70,9 +70,11 @@ Semantic Versioning.
   its token from the environment, instead of failing when the keyring has no entry.
 - Lists without `--limit` hold every entry and not only the first page: on GitHub and GitLab
   comments, reactions, runners, environments, webhooks, secrets, variables, members, teams,
-  SSH and GPG keys, and gists or snippets; on GitHub also rulesets, security alerts,
-  attestations, and codespaces; and on GitLab also wiki pages, protected tags, issue
-  templates, and the files of a folder.
+  SSH and GPG keys, notifications, and gists or snippets; on GitHub also rulesets, security alerts,
+  attestations, and codespaces; and on GitLab also wiki pages, protected tags, licenses,
+  issue templates, and the files of a folder. A list of more than 10,000 entries is an error
+  that points to `gitfleet api`.
+- `registry view` finds a package on GitLab also when many others have a similar name.
 - Raw `POST`, `PUT`, and `PATCH` requests that the provider answers without a body
   succeed instead of reporting a failure after the change was made.
 - A token saved in the credentials file is kept when the store changes to the system

@@ -259,7 +259,7 @@ impl ProviderClient {
 
             all_items.append(&mut page);
 
-            count
+            Ok(count)
         })
         .await?;
 
@@ -272,7 +272,7 @@ impl ProviderClient {
         endpoint: &str,
         token: Option<&str>,
         host: Option<&str>,
-        mut take: impl FnMut(P) -> usize,
+        mut take: impl FnMut(P) -> Result<usize, GitfleetError>,
     ) -> Result<(), GitfleetError> {
         let effective_token = token
             .map(|token| token.to_string())
@@ -293,9 +293,7 @@ impl ProviderClient {
         loop {
             pages += 1;
             if pages > MAX_PAGINATION_PAGES {
-                return Err(GitfleetError::new(
-                    "Pagination exceeded the configured page limit.",
-                ));
+                return Err(crate::too_many_entries());
             }
 
             let response = self
@@ -321,12 +319,10 @@ impl ProviderClient {
                 GitfleetError::new(format!("Failed to parse paginated response: {e}"))
             })?;
 
-            items = items.saturating_add(take(page));
+            items = items.saturating_add(take(page)?);
 
             if items > MAX_PAGINATION_ITEMS {
-                return Err(GitfleetError::new(
-                    "Pagination exceeded the configured item limit.",
-                ));
+                return Err(crate::too_many_entries());
             }
 
             match next_page {
