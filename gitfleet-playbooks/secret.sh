@@ -36,7 +36,7 @@ else
 fi
 
 step "Set A Secret"
-if gitfleet secret set "$SECRET_KEY" "$SECRET_VALUE" --repo "$GITFLEET_PLAYBOOK_REPO" >/dev/null 2>&1; then
+if printf '%s' "$SECRET_VALUE" | gitfleet secret set "$SECRET_KEY" --stdin --repo "$GITFLEET_PLAYBOOK_REPO" >/dev/null 2>&1; then
   pass "secret set succeeded"
   SECRET_SET=true
 else

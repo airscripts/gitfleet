@@ -20,10 +20,17 @@ Gitfleet settings when you know the key to manage. Environment variables can
 override or influence behavior at runtime, so check both local config and the
 shell environment when debugging.
 
+For a token, `gitfleet auth login` also checks it. When you set one here, leave the value
+out: at a terminal, Gitfleet asks for it without showing it, and `--stdin` reads it from
+standard input. The value of a secret key as an argument is
+[deprecated](../../DEPRECATIONS.md) and goes in 0.5.0. The keys `provider` and `host` always
+take their value as an argument.
+
 ## Common Commands
 
 - `gitfleet config set key value`
 - `gitfleet config set provider forgejo`
+- `gitfleet config set token --stdin < token.txt`
 - `gitfleet config get key`
 - `gitfleet config unset key`
 

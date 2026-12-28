@@ -18,7 +18,8 @@ endpoint, or testing delivery.
 
 Confirm that you control the destination URL and understand which events will be
 sent. Webhook secrets should be treated as sensitive values: `--secret-stdin` asks for
-one or reads it from standard input, and keeps it out of the arguments. Testing a webhook
+one or reads it from standard input, and keeps it out of the arguments. The option `--secret` is
+[deprecated](../../DEPRECATIONS.md) and goes in 0.5.0. Testing a webhook
 may send a real delivery to the configured endpoint.
 
 ## Common Commands

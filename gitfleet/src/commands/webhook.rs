@@ -2,6 +2,7 @@ use clap::Subcommand;
 use gitfleet_core::errors::GitfleetError;
 
 use crate::app::App;
+use crate::deprecation;
 use crate::service;
 
 #[derive(Subcommand, Debug)]
@@ -23,10 +24,13 @@ pub enum WebhookCommand {
         #[arg(
             long,
             conflicts_with = "secret_stdin",
-            help = "Secret that signs the deliveries. Other users of this machine can see arguments, so prefer --secret-stdin."
+            help = "Deprecated, goes in 0.5.0: use --secret-stdin."
         )]
         secret: Option<String>,
-        #[arg(long, help = "Read the secret from standard input, or ask for it.")]
+        #[arg(
+            long,
+            help = "Read the secret that signs the deliveries from standard input, or ask for it."
+        )]
         secret_stdin: bool,
         #[arg(long)]
         active: bool,
@@ -68,6 +72,11 @@ pub async fn run(cmd: WebhookCommand, app: &App) -> Result<(), GitfleetError> {
             active,
         } => {
             let repo_str = crate::repo_util::resolve_repo(&repo)?;
+
+            #[allow(deprecated)]
+            let secret = secret.map(|secret| {
+                deprecation::secret_argument(secret, &deprecation::WEBHOOK_SECRET, app.renderer())
+            });
 
             let secret = if secret_stdin || secret.is_some() {
                 let question = "Secret of the webhook?";
