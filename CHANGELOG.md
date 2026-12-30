@@ -5,6 +5,13 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+### Security
+
+- Another of your programs can no longer cut Gitfleet off from the keyring, or use up its
+  memory, with a single message
+  ([RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740)). Saved tokens
+  stay as they are.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added
