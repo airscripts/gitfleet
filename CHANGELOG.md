@@ -5,6 +5,8 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-30
+
 ### Security
 
 - Another of your programs can no longer cut Gitfleet off from the keyring, or use up its
