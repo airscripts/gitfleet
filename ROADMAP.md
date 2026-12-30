@@ -1,6 +1,6 @@
 # Roadmap
 
-Gitfleet 0.3.0 ships the provider-neutral command surface for GitHub, GitLab, Forgejo,
+Gitfleet 0.3.1 ships the provider-neutral command surface for GitHub, GitLab, Forgejo,
 and Gitea, user documentation, the marketing homepage, bulk repository cloning, and
 declarative label workflows. Candidate 0.4.0 work includes broader multi-profile workspace execution,
 declarative fleet policies, and deeper provider-specific operations.
